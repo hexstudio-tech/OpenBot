@@ -1,11 +1,13 @@
 pub mod basics;
+mod figma;
+mod gokapi;
 pub mod google;
 pub mod instagram;
 mod mail;
 pub mod mcp;
 pub mod web;
 
-use crate::app::App;
+use crate::{app::App, services};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
@@ -77,6 +79,11 @@ pub fn available(app: &App) -> Result<Vec<Tool>> {
             tools.push(tool);
         }
     }
+    for (service, service_tools) in [("gokapi", gokapi::tools()), ("figma", figma::tools())] {
+        if services::find(app, service)?.is_some() {
+            tools.extend(service_tools);
+        }
+    }
     tools.extend(mcp::tools(app)?);
     Ok(tools)
 }
@@ -85,6 +92,8 @@ pub async fn call(app: &App, name: &str, args: &Value) -> Result<String> {
     match name {
         _ if name.starts_with("web_") => web::call(app, name, args).await,
         _ if name.starts_with("mcp_") => mcp::call(app, name, args).await,
+        _ if name.starts_with("gokapi_") => gokapi::call(app, name, args).await,
+        _ if name.starts_with("figma_") => figma::call(app, name, args).await,
         _ if name.starts_with("instagram_") => instagram::call(app, name, args).await,
         _ if ["gmail_", "calendar_", "youtube_"].iter().any(|p| name.starts_with(p)) => {
             google::call(app, name, args).await
@@ -100,6 +109,8 @@ pub async fn preview(app: &App, name: &str, args: &Value) -> Option<String> {
         "gmail_organize" | "gmail_send" | "youtube_reply_comment" | "youtube_update_video" => {
             google::preview(app, name, args).await
         }
+        "gokapi_share" | "gokapi_delete" => gokapi::preview(app, name, args).await,
+        "figma_comment" => figma::preview(app, args).await.map(Some),
         "instagram_reply_comment" => instagram::preview(app, args).await.map(Some),
         _ => Ok(None),
     };

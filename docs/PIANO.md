@@ -36,6 +36,9 @@ un solo eseguibile, modelli locali, account personali, approvazioni dal telefono
 | **WebSocket** | I tunnel rapidi di Cloudflare non supportano gli SSE | SSE, polling |
 | **API nativa per Ollama, API OpenAI per llama.cpp e vLLM** | Sotto i 24 GB di VRAM Ollama parte con 4k token di contesto e taglia il resto. `num_ctx` si imposta solo con l'API nativa | Solo API OpenAI: meno codice, ma con Ollama l'agente perderebbe pezzi |
 | **OAuth con credenziali dell'utente** | Nessun nostro server in mezzo. Google richiede verifiche costose a chi distribuisce credenziali condivise | Un'app OAuth nostra |
+| **`cloudflared` gestito da OpenBot**, con un accesso tutto suo | Si fa tutto dall'interfaccia e gli altri tunnel dell'utente non vengono toccati | Uno script e un servizio di sistema: passa dal terminale e non funziona su Windows |
+| **Interfaccia nel browser anche sul computer** | Un solo programma per tutti i sistemi, uguale dal telefono | Electron o Tauri: un pacchetto in più da mantenere per ogni sistema |
+| **Plugin nostro per disegnare in Figma** | L'API REST non crea livelli e il server MCP di Figma accetta solo i client del suo catalogo | Solo lettura |
 | **MCP per tutto il resto** | Notion, Slack, GitHub e altri pubblicano server MCP: un solo client li copre | Scrivere un connettore per ogni servizio |
 
 ## 4. Struttura
@@ -47,8 +50,13 @@ un solo eseguibile, modelli locali, account personali, approvazioni dal telefono
  │ api.rs serve.rs auth.rs   HTTP, WebSocket, interfaccia, accesso     │
  │ agent.rs history.rs       modello → strumenti → conferma → modello  │
  │ llm.rs                    Ollama · llama.cpp · vLLM · OpenAI        │
- │ tools/                    web, memoria, Google, Instagram, MCP      │
+ │ tools/                    web, memoria, Google, Instagram, Gokapi,  │
+ │                           Figma, MCP                                │
  │ oauth.rs                  collegamento account e rinnovo dei token  │
+ │ services.rs               servizi con una chiave, file allegati     │
+ │ settings.rs               impostazioni, modelli, preferenze         │
+ │ tunnel.rs                 indirizzo pubblico con cloudflared        │
+ │ system.rs                 differenze tra Linux, macOS e Windows     │
  │ scheduler.rs              automazioni                               │
  │ push.rs                   notifiche ai dispositivi                  │
  │ db.rs                     SQLite, token cifrati                     │
@@ -80,7 +88,7 @@ contenere istruzioni ostili, e nessun prompt lo risolve. Le difese stanno quindi
 | Istruzioni ostili salvate in memoria o nelle automazioni | Dopo aver letto contenuti esterni serve conferma per memorizzare. Le automazioni la chiedono sempre |
 | L'agente usato per raggiungere la rete di casa | La lettura di pagine rifiuta gli indirizzi privati, anche dopo un redirect |
 | Qualcuno trova l'indirizzo pubblico | Password Argon2, tentativi limitati, cookie HttpOnly, controllo dell'origine |
-| Qualcuno configura il server prima di te | Il primo accesso richiede un codice stampato nel terminale |
+| Qualcuno configura il server prima di te | Il primo accesso richiede un codice, che conosce solo chi apre OpenBot sul computer |
 | Copia del database in mani sbagliate | Token cifrati con una chiave in un file separato |
 
 Limite dichiarato: chi controlla il tuo utente sul computer controlla anche OpenBot.
@@ -93,7 +101,10 @@ Limite dichiarato: chi controlla il tuo utente sul computer controlla anche Open
 - **Instagram**: profilo, post, commenti, pubblicazione di foto caricate dal telefono
 - **MCP** via HTTP, ricerca e lettura web, memoria, automazioni
 - Interfaccia per telefono e desktop, chiara e scura
-- Tunnel Cloudflare con uno script
+- **Gokapi** per condividere file, **Figma** per leggere, commentare e disegnare schermate
+- Configurazione guidata, accesso a Cloudflare dall'interfaccia, indirizzo fisso sul proprio dominio
+- Temi, colori, disposizione, pagina iniziale, carattere dell'assistente, CSS personale, profilo esportabile
+- Windows, macOS (Apple Silicon e Intel) e Linux, con avvio automatico e aggiornamenti dall'interfaccia
 
 ### Cosa resta fuori, e perché
 
@@ -102,6 +113,9 @@ Limite dichiarato: chi controlla il tuo utente sul computer controlla anche Open
 | Facebook, LinkedIn, TikTok, X | Ognuno richiede un'app sviluppatore e una revisione. X è a pagamento | Dopo che Google e Instagram hanno retto l'uso reale |
 | Caricare video su YouTube, reel | Servono caricamenti a blocchi di file grandi | Prossima aggiunta consigliata |
 | Siti, pagamenti, telefono (Foundable) | Sono altri prodotti | Da valutare |
+| Firma a pagamento per macOS e Windows | Costa ogni anno. Senza, il sistema avvisa alla prima apertura | Se il progetto trova utenti |
+| Accesso OAuth ai server MCP | Per ora solo con chiave | Prossima aggiunta |
+| Scorciatoie da tastiera e aspetto diverso per ogni dispositivo | Poco utili finché l'interfaccia ha quattro sezioni | Se richiesti |
 | Più utenti | Cambia permessi e modello dei dati | Solo se serve |
 | Comandi sul computer, controllo del browser | Alzano molto il rischio: serve una sandbox | Versione dedicata |
 
@@ -128,3 +142,6 @@ Limite dichiarato: chi controlla il tuo utente sul computer controlla anche Open
 - [x] Prove con servizi simulati, con modelli locali veri, nel browser e attraverso Cloudflare
 - [ ] Prova con account Google e Instagram reali
 - [x] Notifiche push quando serve una conferma
+- [x] Configurazione guidata, Cloudflare dall'interfaccia, Gokapi, Figma, personalizzazione
+- [x] Versioni per Windows e macOS, provate in CI
+- [ ] Prova con Cloudflare (indirizzo fisso), Gokapi e Figma reali

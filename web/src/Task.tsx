@@ -1,6 +1,7 @@
-import { Ban, Check, ChevronLeft, ChevronRight, CircleAlert, Trash2 } from 'lucide-react'
+import { Ban, Check, ChevronLeft, ChevronRight, CircleAlert, FileText, Trash2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Composer } from './Composer'
+import { Composer, fileName, isPhoto } from './Composer'
+import { Design } from './Design'
 import { statusText } from './Home'
 import { api, type Call, type Conversation, useAction, useData, useDraft, useEvents } from './lib'
 import { fieldName, rank, show, Slip } from './Slip'
@@ -95,7 +96,7 @@ export function Task({ id }: { id: number }) {
   if (!data) return <div className="p-6">{error ? <Problem>{error}</Problem> : <p className="text-muted">Carico l’incarico…</p>}</div>
 
   const remove = () => {
-    if (!confirm(`Eliminare «${data.title}»? La conversazione e le foto allegate non si possono recuperare.`)) return
+    if (!confirm(`Eliminare «${data.title}»? La conversazione e gli allegati non si possono recuperare.`)) return
     void action.run(async () => {
       await api('DELETE', `/api/conversations/${id}`)
       location.hash = '/'
@@ -104,7 +105,7 @@ export function Task({ id }: { id: number }) {
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col px-4">
-      <header className="sticky top-0 z-10 -mx-4 flex items-center gap-1 border-b border-line bg-desk px-2 py-2 md:px-4 md:py-3">
+      <header className="sticky top-(--bar) z-10 -mx-4 flex items-center gap-1 border-b border-line bg-desk px-2 py-2 md:px-4 md:py-3">
         <a href="#/" aria-label="Torna agli incarichi" className="grid size-11 shrink-0 place-items-center rounded-md text-muted hover:bg-ink/6 hover:text-ink md:hidden">
           <ChevronLeft className="size-6" aria-hidden />
         </a>
@@ -122,14 +123,20 @@ export function Task({ id }: { id: number }) {
           m.role === 'user' ? (
             <div key={m.id} className="ml-auto w-fit max-w-[85%] rounded-lg bg-carbon px-4 py-2.5 text-on-carbon">
               <p className="whitespace-pre-wrap wrap-anywhere">{m.content}</p>
-              {m.attachments.map((photo, i) => (
-                <img key={photo} src={`/media/${photo}`} alt={`Foto allegata ${i + 1}`} className="mt-2 h-56 max-w-full rounded-md object-contain" />
+              {m.attachments.map((name, i) => isPhoto(name) ? (
+                <img key={name} src={`/media/${name}`} alt={`Foto allegata ${i + 1}`} className="mt-2 h-56 max-w-full rounded-md object-contain" />
+              ) : (
+                <p key={name} className="mt-2 flex items-center gap-2 wrap-anywhere"><FileText className="size-5 shrink-0" aria-hidden />{fileName(name)}</p>
               ))}
             </div>
           ) : (
             <div key={m.id} className="space-y-3">
               {m.content && <Prose>{m.content}</Prose>}
-              {m.calls.map((call) => (call.status === 'pending' ? <Slip key={call.id} call={call} /> : <Step key={call.id} call={call} />))}
+              {m.calls.map((call) => (
+                call.status === 'pending' ? <Slip key={call.id} call={call} />
+                : call.name === 'figma_design' && call.status === 'done' ? <Design key={call.id} title={String(call.args.title)} design={call.args.design} />
+                : <Step key={call.id} call={call} />
+              ))}
             </div>
           ),
         )}

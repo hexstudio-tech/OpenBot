@@ -1,7 +1,7 @@
 use crate::{
     agent,
     app::{App, Shared},
-    auth, llm, oauth, push, scheduler, serve, tools,
+    auth, oauth, push, scheduler, serve, services, settings, tools, tunnel,
 };
 use axum::{
     Json, Router,
@@ -49,6 +49,8 @@ pub fn router(app: Shared) -> Router {
         .route("/api/conversations/{id}/resume", post(resume))
         .route("/api/calls/{id}", post(decide))
         .route("/api/photos", post(serve::upload))
+        .route("/api/files", post(services::upload))
+        .route("/api/services/{id}", put(services::save).delete(services::remove))
         .route("/api/automations", get(automations).post(new_automation))
         .route("/api/automations/{id}", put(edit_automation).delete(delete_automation))
         .route("/api/automations/{id}/run", post(run_automation))
@@ -59,11 +61,19 @@ pub fn router(app: Shared) -> Router {
         .route("/api/mcp", post(add_mcp))
         .route("/api/mcp/{id}", delete(delete_mcp))
         .route("/api/tools/{name}", put(set_policy))
-        .route("/api/settings", get(settings).put(save_settings))
-        .route("/api/model", put(save_model))
-        .route("/api/models", post(models))
-        .route("/api/memories/{id}", delete(delete_memory))
+        .route("/api/settings", get(settings::read).put(settings::save))
+        .route("/api/model", put(settings::save_model))
+        .route("/api/models", post(settings::models))
+        .route("/api/models/pull", get(settings::pull_state).post(settings::pull))
+        .route("/api/memories/{id}", delete(settings::delete_memory))
         .route("/api/push", get(push::key).put(push::subscribe).delete(push::unsubscribe))
+        .route("/api/prefs", get(settings::prefs).put(settings::save_prefs))
+        .route("/api/password", put(auth::change_password))
+        .route("/api/tunnel", get(tunnel::state).put(tunnel::choose))
+        .route("/api/tunnel/login", post(tunnel::login).delete(tunnel::logout))
+        .route("/api/system", get(settings::system).put(settings::set_autostart))
+        .route("/api/system/update", get(settings::check_update).post(settings::update))
+        .route("/api/system/quit", post(settings::quit))
         .route_layer(middleware::from_fn_with_state(app.clone(), auth::require));
     Router::new()
         .route("/api/state", get(auth::state))
@@ -71,6 +81,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/login", post(auth::login))
         .route("/oauth/{provider}/callback", get(oauth_callback))
         .route("/media/{name}", get(serve::media))
+        .route("/figma/{key}", get(services::designs))
         .merge(private)
         .fallback(serve::assets)
         .layer(DefaultBodyLimit::max(MAX_PHOTO))
@@ -130,9 +141,9 @@ impl NewMessage {
         if self.text.trim().is_empty() {
             return Err(ApiError::bad("Scrivi cosa deve fare OpenBot"));
         }
-        for photo in &self.attachments {
-            if !app.media_path(photo)?.exists() {
-                return Err(ApiError::bad("Una foto allegata non esiste più: caricala di nuovo"));
+        for name in &self.attachments {
+            if !app.attachment_path(name)?.is_file() {
+                return Err(ApiError::bad("Un allegato non esiste più: caricalo di nuovo"));
             }
         }
         Ok(())
@@ -164,9 +175,9 @@ async fn resume(State(app): State<Shared>, Path(id): Path<i64>) -> ApiResult {
 async fn delete_conversation(State(app): State<Shared>, Path(id): Path<i64>) -> ApiResult {
     agent::stop(&app, id)?;
     for m in app.db.rows("SELECT attachments FROM messages WHERE conversation_id = ?", [id])? {
-        let photos: Vec<String> = serde_json::from_str(m["attachments"].as_str().unwrap_or("[]"))?;
-        for photo in photos {
-            std::fs::remove_file(app.media_path(&photo)?).ok(); // already gone is fine
+        let names: Vec<String> = serde_json::from_str(m["attachments"].as_str().unwrap_or("[]"))?;
+        for name in names {
+            std::fs::remove_file(app.attachment_path(&name)?).ok(); // already gone is fine
         }
     }
     app.db.exec("DELETE FROM conversations WHERE id = ?", [id])?;
@@ -270,6 +281,7 @@ async fn accounts(State(app): State<Shared>) -> ApiResult {
     });
     Ok(Json(json!({
         "providers": providers,
+        "services": services::list(&app)?,
         "mcp": app.db.rows("SELECT id, name, url, json_array_length(tools) AS tools FROM mcp_servers ORDER BY id", [])?,
         "tools": tools.collect::<Vec<_>>(),
     })))
@@ -376,85 +388,6 @@ async fn set_policy(State(app): State<Shared>, Path(name): Path<String>, Json(p)
         _ => return Err(ApiError::bad("Permesso sconosciuto")),
     };
     OK
-}
-
-async fn settings(State(app): State<Shared>) -> ApiResult {
-    let model = app.model()?.map(|m| {
-        json!({ "kind": m.kind, "url": m.url, "model": m.model, "context": m.context, "has_key": !m.api_key.is_empty() })
-    });
-    Ok(Json(json!({
-        "model": model,
-        "public_url": app.public_url()?,
-        "searx_url": app.db.setting("searx_url")?.unwrap_or_default(),
-        "memories": app.db.rows("SELECT * FROM memories ORDER BY id", [])?,
-        "version": env!("CARGO_PKG_VERSION"),
-    })))
-}
-
-#[derive(Deserialize)]
-struct Settings {
-    public_url: String,
-    searx_url: String,
-}
-
-async fn save_settings(State(app): State<Shared>, Json(s): Json<Settings>) -> ApiResult {
-    let searx = if s.searx_url.trim().is_empty() { String::new() } else { clean_url(&s.searx_url)? };
-    app.db.set_setting("public_url", &clean_url(&s.public_url)?)?;
-    app.db.set_setting("searx_url", &searx)?;
-    OK
-}
-
-async fn save_model(State(app): State<Shared>, Json(mut m): Json<llm::ModelConfig>) -> ApiResult {
-    m.url = model_url(&m.url)?;
-    if m.model.is_empty() || !matches!(m.kind.as_str(), "ollama" | "openai") {
-        return Err(ApiError::bad("Scegli un modello"));
-    }
-    if !(2048..=2_000_000).contains(&m.context) {
-        return Err(ApiError::bad("Il contesto deve essere di almeno 2048 token"));
-    }
-    // the page never receives the key, so an empty one means "the same", but only for the same server
-    if m.api_key.is_empty()
-        && let Some(old) = app.model()?.filter(|o| o.url == m.url)
-    {
-        m.api_key = old.api_key;
-    }
-    app.db.set_setting("model", &app.db.encrypt(&serde_json::to_string(&m)?)?)?;
-    app.changed(None);
-    OK
-}
-
-#[derive(Deserialize)]
-struct Server {
-    #[serde(default)]
-    url: String,
-    #[serde(default)]
-    api_key: String,
-}
-
-/// Models offered by one server, or by those found at the usual local ports.
-async fn models(State(app): State<Shared>, Json(s): Json<Server>) -> ApiResult {
-    if !s.url.trim().is_empty() {
-        let url = model_url(&s.url)?;
-        let found = llm::detect(&app.http, &url, &s.api_key).await;
-        let found = found.ok_or_else(|| ApiError::bad(format!("Nessun server di modelli risponde su {url}")))?;
-        return Ok(Json(json!([found])));
-    }
-    let ports = [11434, 8080, 8000];
-    let found = futures_util::future::join_all(ports.map(|p| {
-        let http = &app.http;
-        async move { llm::detect(http, &format!("http://127.0.0.1:{p}"), "").await }
-    }));
-    Ok(Json(json!(found.await.into_iter().flatten().collect::<Vec<_>>())))
-}
-
-async fn delete_memory(State(app): State<Shared>, Path(id): Path<i64>) -> ApiResult {
-    app.db.exec("DELETE FROM memories WHERE id = ?", [id])?;
-    OK
-}
-
-/// People often copy the address of a model server with its /v1.
-fn model_url(text: &str) -> Result<String, ApiError> {
-    clean_url(clean_url(text)?.trim_end_matches("/v1"))
 }
 
 /// An http(s) address without the final slash.

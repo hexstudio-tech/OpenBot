@@ -114,16 +114,8 @@ pub async fn setup(
             "Il codice non corrisponde a quello mostrato nel terminale".into(),
         ));
     }
-    if body.password.chars().count() < MIN_PASSWORD {
-        return Err(ApiError::bad(format!("La password deve avere almeno {MIN_PASSWORD} caratteri")));
-    }
     let url = crate::api::clean_url(&body.public_url)?;
-    let password = body.password;
-    let hash = tokio::task::spawn_blocking(move || {
-        Argon2::default().hash_password(password.as_bytes()).map(|h| h.to_string())
-    })
-    .await?
-    .map_err(|e| anyhow!("{e}"))?;
+    let hash = hash_password(body.password).await?;
     // of two simultaneous setups only one can win
     if app.db.exec("INSERT OR IGNORE INTO settings VALUES ('password', ?)", [hash])? == 0 {
         return Err(ApiError(StatusCode::CONFLICT, "OpenBot è già configurato".into()));
@@ -143,20 +135,56 @@ pub async fn login(
     headers: HeaderMap,
     Json(body): Json<Login>,
 ) -> Result<Response, ApiError> {
-    check_attempts(&app, &headers)?;
+    check_password(&app, &headers, body.password).await?;
+    open_session(&app, &headers)
+}
+
+#[derive(Deserialize)]
+pub struct NewPassword {
+    current: String,
+    password: String,
+}
+
+/// Also signs out every other device.
+pub async fn change_password(
+    State(app): State<Shared>,
+    headers: HeaderMap,
+    Json(body): Json<NewPassword>,
+) -> ApiResult {
+    check_password(&app, &headers, body.current).await?;
+    let hash = hash_password(body.password).await?;
+    app.db.set_setting("password", &hash)?;
+    let session = session_hash(&headers);
+    app.db.exec("DELETE FROM sessions WHERE token_hash IS NOT ?", [&session])?;
+    app.db.exec("DELETE FROM push_devices WHERE session IS NOT ?", [&session])?;
+    Ok(Json(Value::Null))
+}
+
+async fn hash_password(password: String) -> Result<String, ApiError> {
+    if password.chars().count() < MIN_PASSWORD {
+        return Err(ApiError::bad(format!("La password deve avere almeno {MIN_PASSWORD} caratteri")));
+    }
+    let hash = tokio::task::spawn_blocking(move || {
+        Argon2::default().hash_password(password.as_bytes()).map(|h| h.to_string())
+    });
+    Ok(hash.await?.map_err(|e| anyhow!("{e}"))?)
+}
+
+async fn check_password(app: &App, headers: &HeaderMap, password: String) -> Result<(), ApiError> {
+    check_attempts(app, headers)?;
     let Some(hash) = app.db.setting("password")? else {
         return Err(ApiError(StatusCode::CONFLICT, "Configura prima OpenBot".into()));
     };
     // counted before the slow check, so parallel attempts cannot slip through
-    record_failure(&app, &headers);
+    record_failure(app, headers);
     let valid = tokio::task::spawn_blocking(move || {
-        PasswordHash::new(&hash).is_ok_and(|h| Argon2::default().verify_password(body.password.as_bytes(), &h).is_ok())
+        PasswordHash::new(&hash).is_ok_and(|h| Argon2::default().verify_password(password.as_bytes(), &h).is_ok())
     });
     if !valid.await? {
         return Err(ApiError(StatusCode::FORBIDDEN, "Password errata".into()));
     }
-    app.failures.lock().unwrap().remove(&address(&headers));
-    open_session(&app, &headers)
+    app.failures.lock().unwrap().remove(&address(headers));
+    Ok(())
 }
 
 pub async fn logout(State(app): State<Shared>, headers: HeaderMap) -> Result<Response, ApiError> {

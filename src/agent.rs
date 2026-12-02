@@ -9,7 +9,7 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
-const MAX_STEPS: usize = 25;
+const STEPS: u64 = 25;
 
 enum Outcome {
     Done,
@@ -183,8 +183,9 @@ fn set_waiting(app: &App, id: i64) -> Result<bool> {
 
 async fn work(app: &App, id: i64, cancel: &CancellationToken) -> Result<Outcome> {
     let config = app.model()?.context("scegli un modello nelle impostazioni")?;
+    let steps = app.prefs()?["steps"].as_u64().unwrap_or(STEPS).clamp(5, 200);
     let mut asked = false;
-    for _ in 0..MAX_STEPS {
+    for _ in 0..steps {
         let tools = enabled(app)?;
         let next = "SELECT * FROM tool_calls WHERE conversation_id = ? AND status IN ('queued', 'approved') ORDER BY id LIMIT 1";
         while let Some(call) = app.db.row(next, [id])? {
@@ -242,7 +243,7 @@ async fn work(app: &App, id: i64, cancel: &CancellationToken) -> Result<Outcome>
         }
         app.changed(Some(id));
     }
-    bail!("l'incarico ha superato {MAX_STEPS} passaggi. Premi Riprendi per continuare")
+    bail!("l'incarico ha superato {steps} passaggi. Premi Riprendi per continuare")
 }
 
 fn save_reply(app: &App, id: i64, tools: &[Tool], reply: &llm::Reply) -> Result<()> {
@@ -316,15 +317,18 @@ fn needs_approval(app: &App, id: i64, tool: &Tool, tools: &[Tool], args: &Value)
         app.db.rows("SELECT name, result FROM tool_calls WHERE conversation_id = ? AND status = 'done'", [id])?;
     let names = || done.iter().filter_map(|c| c["name"].as_str());
     let own = |name: &str| ["remember", "forget", "create_automation"].contains(&name);
+    // the content of attached files is in the conversation too; only their names have a dash
+    let files = "SELECT 1 FROM messages WHERE conversation_id = ? AND attachments LIKE '%-%'";
+    let has_files = app.db.row(files, [id])?.is_some();
     Ok(match tool.kind {
         Kind::Read | Kind::Private => false,
         Kind::Write => true,
-        Kind::Memory => names().any(|n| !own(n)),
+        Kind::Memory => has_files || names().any(|n| !own(n)),
         Kind::Fetch => {
             let group = |name: &str| tools.iter().find(|t| t.name == name).map(|t| t.group.as_str());
             let read_private = names().any(|n| !own(n) && !n.starts_with("web_") && group(n) != Some(&tool.group));
             let knows_owner = app.db.row("SELECT 1 FROM memories LIMIT 1", [])?.is_some();
-            (read_private || knows_owner) && !already_seen(app, id, &done, args)?
+            (read_private || has_files || knows_owner) && !already_seen(app, id, &done, args)?
         }
     })
 }

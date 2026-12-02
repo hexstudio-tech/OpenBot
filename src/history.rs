@@ -4,7 +4,7 @@ use anyhow::Result;
 use chrono::{DateTime, Datelike, Local};
 use serde_json::{Value, json};
 
-const RULES: &str = "Sei OpenBot, l'assistente personale dell'utente. Lavori sul suo computer e agisci con i suoi account.
+const RULES: &str = "Sei NOME, l'assistente personale dell'utente. Lavori sul suo computer e agisci con i suoi account.
 
 - Rispondi nella lingua dell'utente, in modo breve e concreto.
 - Usa gli strumenti per leggere i dati veri. Non inventare mai email, impegni, numeri o risultati.
@@ -27,7 +27,12 @@ pub fn build(app: &App, id: i64, tools: &[Tool], context: usize) -> Result<(Vec<
                 "function": { "name": t.name, "description": t.description, "parameters": t.params } })
         })
         .collect();
-    let mut system = RULES.to_string();
+    let prefs = app.prefs()?;
+    let chosen = |key: &str| prefs[key].as_str().map(str::trim).filter(|text| !text.is_empty());
+    let mut system = RULES.replace("NOME", chosen("name").unwrap_or("OpenBot"));
+    if let Some(wishes) = chosen("instructions") {
+        system += &format!("\n\nCome l'utente vuole che lavori:\n{wishes}");
+    }
     let accounts = app.db.rows("SELECT provider, label FROM accounts ORDER BY id", [])?;
     if !accounts.is_empty() {
         let text = |v: &Value| v.as_str().unwrap_or("").to_string();
@@ -49,9 +54,9 @@ pub fn build(app: &App, id: i64, tools: &[Tool], context: usize) -> Result<(Vec<
         let content = m["content"].as_str().unwrap_or("");
         if m["role"] == "user" {
             let mut text = content.to_string();
-            let photos: Vec<String> = serde_json::from_str(m["attachments"].as_str().unwrap_or("[]"))?;
-            for photo in photos {
-                text += &format!("\n[Foto allegata: {photo}]");
+            let names: Vec<String> = serde_json::from_str(m["attachments"].as_str().unwrap_or("[]"))?;
+            for name in names {
+                text += &attachment(app, &name)?;
             }
             text += &format!("\n[{}]", date(m["created_at"].as_i64().unwrap_or(0)));
             turns.push(vec![json!({ "role": "user", "content": text })]);
@@ -82,6 +87,18 @@ pub fn build(app: &App, id: i64, tools: &[Tool], context: usize) -> Result<(Vec<
     let mut out = vec![fixed];
     out.extend(fit(turns, budget));
     Ok((out, schema))
+}
+
+/// The name, for the tools, and the content when it is a short text.
+fn attachment(app: &App, name: &str) -> Result<String> {
+    if !name.contains('-') {
+        return Ok(format!("\n[Foto allegata: {name}]"));
+    }
+    let path = app.attachment_path(name)?;
+    let short = std::fs::metadata(&path).is_ok_and(|m| m.len() <= 20_000);
+    let content = if short { std::fs::read_to_string(path).ok() } else { None };
+    let content = content.map(|text| format!("\n--- contenuto ---\n{text}\n--- fine ---")).unwrap_or_default();
+    Ok(format!("\n[File allegato: {name}]{content}"))
 }
 
 /// Drops the oldest turns, then the oldest results of the current one.

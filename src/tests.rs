@@ -20,6 +20,8 @@ use std::{
     time::Duration,
 };
 
+mod connections;
+
 #[derive(Default)]
 struct Fake {
     /// Deltas the model will answer with, in order.
@@ -85,6 +87,12 @@ async fn fake(State(fake): State<Arc<Fake>>, method: Method, uri: Uri, body: Byt
                     .into_response();
             }
         },
+        "/gokapi/api/files/list" => json!([{ "Id": "f1", "Name": "listino.pdf", "Size": "2 MB", "UnlimitedTime": true,
+            "UnlimitedDownloads": true, "DownloadCount": 3, "UrlDownload": "https://file.example/d?id=f1" }]),
+        "/gokapi/api/files/add" => {
+            json!({ "Result": "OK", "FileInfo": { "UrlDownload": "https://file.example/d?id=f2" } })
+        }
+        "/figma/v1/me" => json!({ "email": "io@x.it", "handle": "Io" }),
         "/push/vecchio" => return StatusCode::GONE.into_response(),
         _ => json!({ "id": "ok" }),
     };
@@ -124,6 +132,7 @@ fn open(dir: &std::path::Path, fake: &str) -> Shared {
             instagram_token: at("/igtoken"),
             instagram_oauth: at("/igo"),
             instagram: at("/ig"),
+            figma: at("/figma"),
             ..Default::default()
         },
     )

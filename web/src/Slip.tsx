@@ -1,11 +1,13 @@
 import { useState } from 'react'
+import { fileName, isPhoto } from './Composer'
 import { api, type Call, describeCron, focusMain, useAction } from './lib'
 
 // also the order in which the fields appear
 const names: Record<string, string> = {
   account: 'Account', action: 'Azione', to: 'A', cc: 'Cc', subject: 'Oggetto', body: 'Testo', text: 'Testo', photo: 'Foto',
   caption: 'Didascalia', title: 'Titolo', cron: 'Quando', prompt: 'Istruzioni', start: 'Inizio', end: 'Fine', location: 'Luogo', description: 'Descrizione',
-  attendees: 'Invitati', url: 'Indirizzo', query: 'Ricerca',
+  attendees: 'Invitati', url: 'Indirizzo', query: 'Ricerca', file: 'File', filename: 'Nome del file', days: 'Giorni di validità', downloads: 'Download massimi',
+  password: 'Password', design: 'Disegno',
 }
 const values: Record<string, string> = {
   archive: 'Archivia', mark_read: 'Segna come lette', mark_unread: 'Segna come non lette', star: 'Aggiungi una stella', trash: 'Sposta nel cestino',
@@ -17,6 +19,8 @@ const long = new Set(['body', 'text', 'caption', 'prompt', 'description'])
 const isDate = /^\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d)?)?$/
 
 export function show(name: string, value: unknown) {
+  if ((name === 'days' || name === 'downloads') && Number(value) === 0) return 'Senza limite'
+  if (name === 'file' && /^[0-9a-f]{32}[-.]/.test(String(value))) return isPhoto(String(value)) ? 'Foto allegata' : fileName(String(value))
   if (name === 'cron') return describeCron(String(value))
   if (Array.isArray(value)) return value.join(', ')
   // the day of the week makes a wrong date stand out
@@ -40,7 +44,7 @@ export function Slip({ call, withTitle }: { call: Call; withTitle?: boolean }) {
   const fields = Object.entries(call.args)
     .filter(([name, value]) => value !== '' && value != null && !(isId(name) && call.preview))
     .sort(([a], [b]) => rank(a) - rank(b))
-  const editable = fields.filter(([name, value]) => typeof value === 'string' && !isId(name) && !['photo', 'action', 'account'].includes(name))
+  const editable = fields.filter(([name, value]) => typeof value === 'string' && !isId(name) && !['photo', 'file', 'action', 'account'].includes(name))
   const answer = async (approve: boolean) => {
     setSigned(approve)
     if (await run(() => api('POST', `/api/calls/${call.id}`, { approve, always: approve && always, args: draft ?? {} }))) focusMain()
@@ -49,7 +53,7 @@ export function Slip({ call, withTitle }: { call: Call; withTitle?: boolean }) {
   const box = 'block w-full rounded-sm border border-slip-ink bg-white/60 px-3 py-2 text-base'
 
   return (
-    <article className="slip scroll-mt-20 text-slip-ink" data-signed={signed || undefined} aria-label={`Da approvare: ${call.label}`}>
+    <article className="slip scroll-mt-[calc(var(--bar)+5rem)] text-slip-ink" data-signed={signed || undefined} aria-label={`Da approvare: ${call.label}`}>
       <div className="slip-sheet rounded-t-sm bg-slip p-4 sm:p-5">
         <h3 className="text-xl font-bold">{call.label}</h3>
         {withTitle && (

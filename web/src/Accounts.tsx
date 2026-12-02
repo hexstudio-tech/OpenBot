@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { api, useAction, useData } from './lib'
-import { Button, Field, input, More, Page, Panel, Problem } from './ui'
+import { type Service, ServicePanel } from './Services'
+import { Button, buttonLink, Copy, Field, input, More, Page, Panel, Problem } from './ui'
 
 type Provider = { id: 'google' | 'instagram'; configured: boolean; redirect_uri: string; accounts: { id: number; label: string; error: string | null }[] }
 type Tool = { name: string; label: string; group: string; policy: string; asks: 'always' | 'sometimes' | 'never' }
-type Data = { providers: Provider[]; mcp: { id: number; name: string; url: string; tools: number }[]; tools: Tool[] }
+export type Data = { providers: Provider[]; services: Service[]; mcp: { id: number; name: string; url: string; tools: number }[]; tools: Tool[] }
 
 const link = (href: string, text: string) => (
   <a href={href} target="_blank" rel="noreferrer" className="text-carbon underline underline-offset-2">{text}</a>
@@ -39,11 +40,10 @@ const about = {
   },
 }
 
-function ProviderPanel({ provider, reload }: { provider: Provider; reload: () => void }) {
+export function ProviderPanel({ provider, reload }: { provider: Provider; reload: () => void }) {
   const info = about[provider.id]
   const [id, setId] = useState('')
   const [secret, setSecret] = useState('')
-  const [copied, setCopied] = useState(false)
   const { busy, error, run } = useAction()
   const connect = async () => {
     location.href = (await api<{ url: string }>('POST', `/api/providers/${provider.id}/connect`)).url
@@ -82,7 +82,7 @@ function ProviderPanel({ provider, reload }: { provider: Provider; reload: () =>
             {(p) => (
               <div className="flex gap-2">
                 <input {...p} readOnly value={provider.redirect_uri} className={`${input} font-mono`} onFocus={(e) => e.target.select()} />
-                <Button onClick={() => void navigator.clipboard.writeText(provider.redirect_uri).then(() => setCopied(true))}>{copied ? 'Copiato' : 'Copia'}</Button>
+                <Copy text={provider.redirect_uri} />
               </div>
             )}
           </Field>
@@ -144,9 +144,11 @@ export function Accounts({ query }: { query: URLSearchParams }) {
   return (
     <Page title="Account" intro="OpenBot usa solo gli account che colleghi qui. Gli accessi restano cifrati su questo computer.">
       {query.get('ok') && <p role="status" className="font-semibold text-done">{query.get('ok')} è collegato.</p>}
+      {sessionStorage.getItem('configura') && <p><a href={`#/configura?passo=${sessionStorage.getItem('configura')}`} className={buttonLink('primary')}>Torna alla configurazione</a></p>}
       {query.get('errore') && <Problem>Collegamento non riuscito: {query.get('errore')}</Problem>}
       <Problem>{error || action.error}</Problem>
       {data?.providers.map((p) => <ProviderPanel key={p.id} provider={p} reload={reload} />)}
+      {data?.services.map((s) => <ServicePanel key={s.id} service={s} reload={reload} />)}
       {data && <McpPanel servers={data.mcp} reload={reload} />}
       {data && (
         <Panel title="Permessi">

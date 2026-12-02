@@ -8,7 +8,6 @@ use rusqlite::{Connection, OptionalExtension, Params, types::ValueRef};
 use serde_json::{Map, Value, json};
 use std::{
     fs,
-    os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::Path,
     sync::{Mutex, MutexGuard},
 };
@@ -54,6 +53,8 @@ CREATE TABLE IF NOT EXISTS accounts (
 CREATE TABLE IF NOT EXISTS mcp_servers (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, url TEXT NOT NULL, token TEXT NOT NULL,
   tools TEXT NOT NULL DEFAULT '[]');
+CREATE TABLE IF NOT EXISTS designs (
+  id INTEGER PRIMARY KEY, title TEXT NOT NULL, design TEXT NOT NULL, created_at INTEGER NOT NULL DEFAULT (unixepoch()));
 CREATE TABLE IF NOT EXISTS tool_policies (name TEXT PRIMARY KEY, policy TEXT NOT NULL);
 ";
 
@@ -66,7 +67,10 @@ pub struct Db {
 impl Db {
     pub fn open(dir: &Path) -> Result<Self> {
         fs::create_dir_all(dir.join("media"))?;
-        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+        fs::create_dir_all(dir.join("files"))?;
+        // on Windows the user's own folder is already private
+        #[cfg(unix)]
+        fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
         let cipher = ChaCha20Poly1305::new(&load_key(&dir.join("secret.key"))?);
         let conn = Connection::open(dir.join("openbot.db"))?;
         conn.execute_batch(SCHEMA)?;
@@ -141,7 +145,10 @@ impl Db {
 
 fn load_key(path: &Path) -> Result<Key<ChaCha20Poly1305>> {
     if !path.exists() {
-        let mut file = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?;
+        let mut options = fs::OpenOptions::new();
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let mut file = options.write(true).create_new(true).open(path)?;
         std::io::Write::write_all(&mut file, &Key::<ChaCha20Poly1305>::generate())?;
     }
     let bytes: [u8; 32] = fs::read(path)?.try_into().map_err(|_| anyhow!("{} è danneggiato", path.display()))?;

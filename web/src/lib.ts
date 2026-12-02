@@ -40,6 +40,8 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
 export type Event =
   | { type: 'changed'; conversation: number | null }
   | { type: 'reload' }
+  | { type: 'prefs' }
+  | { type: 'pull' }
   | { type: 'delta'; conversation: number; at: number; text: string }
 
 const listeners = new Set<(event: Event) => void>()
@@ -97,7 +99,7 @@ export function useConnection() {
 }
 
 /** Data from the server, loaded again when `affects` says that an event concerns it. */
-export function useData<T>(path: string, affects: (event: Event) => boolean = (e) => e.type !== 'delta') {
+export function useData<T>(path: string, affects: (event: Event) => boolean = (e) => e.type === 'changed' || e.type === 'reload') {
   const [data, setData] = useState<T>()
   const [error, setError] = useState('')
   const latest = useRef(0)

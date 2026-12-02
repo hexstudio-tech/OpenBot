@@ -1,3 +1,6 @@
+// on Windows a double click must not open a black window; the interface is in the browser
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod agent;
 mod api;
 mod app;
@@ -9,57 +12,169 @@ mod oauth;
 mod push;
 mod scheduler;
 mod serve;
+mod services;
+mod settings;
+mod system;
 #[cfg(test)]
 mod tests;
 mod tools;
+mod tunnel;
 
 use anyhow::{Context, Result, bail};
-use std::{env, net::SocketAddr, path::PathBuf};
+use std::{
+    env,
+    io::{ErrorKind, IsTerminal},
+    net::SocketAddr,
+    process::ExitCode,
+    time::Duration,
+};
+use tokio::net::TcpListener;
 
 const HELP: &str = "OpenBot: agente IA personale per modelli locali
 
-  openbot                  avvia il server
+  openbot                  avvia il server e apre l'interfaccia nel browser
+  openbot --background     avvia il server senza aprire il browser
+  openbot autostart        lo avvia da solo all'accensione del computer
   openbot reset-password   cancella la password e scollega tutti i dispositivi
 
 Variabili d'ambiente:
-  OPENBOT_ADDR   indirizzo e porta (127.0.0.1:7777)
-  OPENBOT_DATA   cartella dei dati (~/.local/share/openbot)";
+  OPENBOT_ADDR   indirizzo e porta (127.0.0.1:7777, o la prima libera dopo)
+  OPENBOT_DATA   cartella dei dati";
+
+/// What to do once the server has stopped.
+#[derive(Clone, Copy, PartialEq)]
+pub enum End {
+    Quit,
+    Restart,
+}
 
 #[tokio::main]
-async fn main() -> Result<()> {
-    let dir = match (env::var_os("OPENBOT_DATA"), env::var_os("HOME")) {
-        (Some(dir), _) => PathBuf::from(dir),
-        (None, Some(home)) => PathBuf::from(home).join(".local/share/openbot"),
-        _ => bail!("imposta OPENBOT_DATA"),
-    };
-    let command = env::args().nth(1);
-    if !matches!(command.as_deref(), None | Some("reset-password")) {
-        println!("{HELP}");
-        return Ok(());
+async fn main() -> ExitCode {
+    match start().await {
+        Ok(code) => code,
+        Err(error) => {
+            eprintln!("{error:#}");
+            // without a terminal this is the only place to look
+            if let Ok(dir) = system::data_dir() {
+                std::fs::write(dir.join("errore.txt"), format!("{error:#}\n")).ok();
+            }
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn start() -> Result<ExitCode> {
+    let dir = system::data_dir()?;
+    let command = env::args().nth(1).unwrap_or_default();
+    match command.as_str() {
+        "" if launched_by_click() => {
+            let own = system::install(&dir)?;
+            if env::current_exe()?.canonicalize()? != own.canonicalize()? {
+                std::process::Command::new(own).spawn()?;
+                return Ok(ExitCode::SUCCESS);
+            }
+        }
+        "" | "--background" | "--service" | "reset-password" => {}
+        "autostart" => {
+            system::set_autostart(&dir, true).await?;
+            println!("OpenBot si avvierà da solo.");
+            return Ok(ExitCode::SUCCESS);
+        }
+        _ => {
+            println!("{HELP}");
+            return Ok(ExitCode::SUCCESS);
+        }
     }
     let app =
         app::App::open(&dir, Default::default()).with_context(|| format!("cartella dei dati {}", dir.display()))?;
-    let addr: SocketAddr =
-        env::var("OPENBOT_ADDR").unwrap_or("127.0.0.1:7777".into()).parse().context("OPENBOT_ADDR non valido")?;
-    if command.is_some() {
+    if command == "reset-password" {
         auth::reset(&app)?;
-    }
-    if let Some(code) = auth::setup_code(&app)? {
-        println!("Per configurare OpenBot apri http://{addr}/#/setup?code={code}");
-        println!("Da un altro indirizzo usa il codice {code}");
-    }
-    if command.is_some() {
-        return Ok(());
+        let url = welcome(&app, &app.db.setting("local_url")?.unwrap_or("http://127.0.0.1:7777".into()))?;
+        system::open_browser(&url).await;
+        return Ok(ExitCode::SUCCESS);
     }
 
-    let listener = tokio::net::TcpListener::bind(addr).await.with_context(|| format!("porta occupata: {addr}"))?;
-    agent::recover(&app)?; // after taking the port: another instance may be working on the same data
-    tokio::spawn(scheduler::run(app.clone()));
-    println!("OpenBot è attivo su http://{addr}");
-    // open WebSockets never end by themselves, so stop without waiting for them
-    tokio::select! {
-        served = async { axum::serve(listener, api::router(app)).await } => served?,
-        _ = tokio::signal::ctrl_c() => {}
+    let interactive = command.is_empty();
+    let Some(listener) = listen(&app, interactive).await? else { return Ok(ExitCode::SUCCESS) };
+    let mut addr = listener.local_addr()?;
+    if addr.ip().is_unspecified() {
+        addr.set_ip([127, 0, 0, 1].into());
     }
-    Ok(())
+    app.addr.set(addr).ok(); // set only here
+    app.db.set_setting("local_url", &format!("http://{addr}"))?;
+    agent::recover(&app)?; // after taking the port: another instance may be working on the same data
+    let url = welcome(&app, &format!("http://{addr}"))?;
+    println!("OpenBot è attivo su http://{addr}");
+    tokio::spawn(scheduler::run(app.clone()));
+    tunnel::start(&app)?;
+
+    let mut ending = app.ending.subscribe();
+    let server = tokio::spawn({
+        let app = app.clone();
+        async move { axum::serve(listener, api::router(app)).await }
+    });
+    if interactive {
+        system::open_browser(&url).await;
+    }
+    // open WebSockets never end by themselves, so stop without waiting for them
+    let end = tokio::select! {
+        served = server => { served??; End::Quit }
+        _ = system::stop_signal() => End::Quit,
+        _ = ending.changed() => ending.borrow().unwrap_or(End::Quit),
+    };
+    if end == End::Restart {
+        if command == "--service" {
+            return Ok(ExitCode::FAILURE); // the system starts it again
+        }
+        std::process::Command::new(system::bin(&dir, "openbot")).arg("--background").spawn()?;
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Opened from a desktop instead of a terminal. Downloads get deleted or forgotten: the program that
+/// runs is a copy kept with the data, which is also the one that gets updated.
+fn launched_by_click() -> bool {
+    if cfg!(debug_assertions) {
+        return false;
+    }
+    let bundle = env::current_exe().is_ok_and(|exe| exe.to_string_lossy().contains(".app/Contents/MacOS"));
+    let desktop = env::var_os("DISPLAY").is_some() || env::var_os("WAYLAND_DISPLAY").is_some();
+    cfg!(windows) || bundle || (cfg!(target_os = "linux") && desktop && !std::io::stdout().is_terminal())
+}
+
+/// The address to open first. Until there is a password it contains the code to choose one.
+fn welcome(app: &app::App, url: &str) -> Result<String> {
+    let Some(code) = auth::setup_code(app)? else { return Ok(url.to_string()) };
+    println!("Per configurare OpenBot apri {url}/#/setup?code={code}");
+    println!("Da un altro indirizzo usa il codice {code}");
+    Ok(format!("{url}/#/setup?code={code}"))
+}
+
+/// Takes the port, or shows the OpenBot that already has it.
+async fn listen(app: &app::App, interactive: bool) -> Result<Option<TcpListener>> {
+    let addresses: Vec<SocketAddr> = match env::var("OPENBOT_ADDR") {
+        Ok(addr) => vec![addr.parse().context("OPENBOT_ADDR non valido")?],
+        Err(_) => (7777..7787).map(|port| ([127, 0, 0, 1], port).into()).collect(),
+    };
+    for addr in addresses {
+        // after an update the previous version may still be closing
+        for _ in 0..40 {
+            match TcpListener::bind(addr).await {
+                Ok(listener) => return Ok(Some(listener)),
+                Err(e) if matches!(e.kind(), ErrorKind::AddrInUse | ErrorKind::PermissionDenied) => {}
+                Err(e) => return Err(e).with_context(|| format!("indirizzo {addr}")),
+            }
+            let url = format!("http://{addr}");
+            let state = app.http.get(format!("{url}/api/state")).timeout(Duration::from_secs(3)).send().await;
+            if !state.is_ok_and(|r| r.headers().contains_key("x-openbot")) {
+                break; // some other program
+            }
+            if interactive {
+                system::open_browser(&url).await;
+                return Ok(None);
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    }
+    bail!("porta occupata: chiudi l'altro programma o imposta OPENBOT_ADDR")
 }

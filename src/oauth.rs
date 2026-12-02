@@ -18,6 +18,8 @@ pub struct Endpoints {
     pub instagram_token: String,
     pub instagram_oauth: String,
     pub instagram: String,
+    pub figma: String,
+    pub github: String,
 }
 
 impl Default for Endpoints {
@@ -33,6 +35,8 @@ impl Default for Endpoints {
             instagram_token: "https://api.instagram.com/oauth/access_token".into(),
             instagram_oauth: "https://graph.instagram.com".into(),
             instagram: "https://graph.instagram.com/v27.0".into(),
+            figma: "https://api.figma.com".into(),
+            github: "https://api.github.com".into(),
         }
     }
 }

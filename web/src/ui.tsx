@@ -1,5 +1,5 @@
-import { ChevronDown, LoaderCircle } from 'lucide-react'
-import { type ComponentProps, type ReactNode, useId } from 'react'
+import { ChevronDown, ChevronLeft, LoaderCircle } from 'lucide-react'
+import { type ComponentProps, type ReactNode, useId, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
@@ -25,6 +25,11 @@ export function Button({ look = 'plain', busy, className = '', children, ...prop
     </button>
   )
 }
+
+/** A link that looks like a button. */
+export const buttonLink = (look: keyof typeof looks = 'plain') => `inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-center font-semibold transition-colors ${looks[look]}`
+
+export const link = 'text-carbon underline underline-offset-2'
 
 export const input = 'w-full min-h-11 rounded-md border border-muted/70 bg-paper px-3 py-2 text-base text-ink placeholder:text-muted'
 
@@ -53,9 +58,15 @@ export function Problem({ children }: { children?: ReactNode }) {
   )
 }
 
-export function Page({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) {
+export function Page({ title, intro, back, children }: { title: string; intro?: ReactNode; back?: { href: string; name: string }; children: ReactNode }) {
   return (
     <div className="mx-auto w-full max-w-2xl px-4 pt-6 pb-10 md:pt-10">
+      {back && (
+        <a href={back.href} className="-mt-3 -ml-2 flex min-h-11 w-fit items-center gap-1 pr-3 text-carbon">
+          <ChevronLeft className="size-5" aria-hidden />
+          {back.name}
+        </a>
+      )}
       <h1 className="text-2xl font-bold">{title}</h1>
       {intro && <p className="mt-2 max-w-prose text-muted">{intro}</p>}
       <div className="mt-6 flex flex-col gap-8">{children}</div>
@@ -102,6 +113,61 @@ export function Prose({ children }: { children: string }) {
       >
         {children}
       </Markdown>
+    </div>
+  )
+}
+
+export function Copy({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false)
+  return <Button onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true))}>{copied ? 'Copiato' : 'Copia'}</Button>
+}
+
+/** One choice among a few, all visible. */
+export function Choice<T extends string>({ label, hint, value, options, onChange }: {
+  label: string
+  hint?: string
+  value: T
+  options: readonly (readonly [T, string])[]
+  onChange: (value: T) => void
+}) {
+  const id = useId()
+  return (
+    <fieldset aria-describedby={hint ? `${id}-hint` : undefined}>
+      <legend className="mb-1 font-semibold">{label}</legend>
+      <div className="flex flex-wrap gap-2">
+        {options.map(([option, name]) => (
+          <label key={option} className="flex min-h-11 grow cursor-pointer items-center justify-center rounded-md border border-muted/70 px-3 text-center has-checked:border-carbon has-checked:bg-carbon has-checked:text-on-carbon has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-carbon sm:grow-0">
+            <input type="radio" name={id} className="sr-only" checked={option === value} onChange={() => onChange(option)} />
+            {name}
+          </label>
+        ))}
+      </div>
+      {hint && <p id={`${id}-hint`} className="mt-1 text-sm text-muted">{hint}</p>}
+    </fieldset>
+  )
+}
+
+export function Toggle({ label, hint, checked, disabled, onChange }: { label: string; hint?: string; checked: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-11 items-center justify-between gap-4">
+      <span className="min-w-0">
+        <span className="block font-semibold">{label}</span>
+        {hint && <span className="block text-sm text-muted">{hint}</span>}
+      </span>
+      <input type="checkbox" role="switch" className="size-6 shrink-0 accent-carbon" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+    </label>
+  )
+}
+
+export function Slider({ label, value, shown, ...range }: { label: string; value: number; shown: string; min: number; max: number; step: number; onChange: (value: number) => void }) {
+  const { onChange, ...limits } = range
+  const id = useId()
+  return (
+    <div>
+      <label htmlFor={id} className="flex justify-between gap-3 font-semibold">
+        {label} <output className="font-normal text-muted tabular-nums">{shown}</output>
+      </label>
+      <input id={id} type="range" className="h-11 w-full accent-carbon" aria-valuetext={shown} {...limits} value={value} onChange={(e) => onChange(Number(e.target.value))} />
     </div>
   )
 }

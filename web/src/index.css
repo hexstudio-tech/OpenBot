@@ -59,8 +59,23 @@
     outline: 2px solid var(--color-carbon);
     outline-offset: 2px;
   }
+  /* behind everything, covered by the colour of the desk */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: var(--wallpaper, none) center / cover no-repeat;
+    opacity: var(--wallpaper-opacity, 0);
+  }
   .slip :focus-visible {
     outline-color: var(--color-slip-ink);
+  }
+  fieldset {
+    min-width: 0; /* browsers make it as wide as its longest word */
+  }
+  body {
+    overflow-wrap: break-word;
   }
   h1,
   h2,
@@ -152,5 +167,15 @@
   }
   .slip[data-signed] .slip-stub {
     transform: none;
+  }
+}
+:root[data-motion='off'] * {
+  animation: none !important;
+  transition: none !important;
+}
+/* 11 steps make a button: at least 44px for a finger, and no more than a small screen can hold */
+@media (pointer: coarse) {
+  :root {
+    --spacing: clamp(4px, var(--density, 0.25rem), 5px) !important;
   }
 }

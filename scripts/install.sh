@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compila OpenBot e lo avvia come servizio dell'utente. Rieseguilo per aggiornare.
+# Per chi compila dal sorgente su Linux: compila OpenBot e lo avvia come servizio. Rieseguilo per aggiornare.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -9,23 +9,7 @@ done
 
 (cd web && npm ci && npm run build)
 cargo build --release
-install -Dm755 target/release/openbot "$HOME/.local/bin/openbot"
-
-mkdir -p "$HOME/.config/systemd/user"
-cat > "$HOME/.config/systemd/user/openbot.service" <<'UNIT'
-[Unit]
-Description=OpenBot
-
-[Service]
-ExecStart=%h/.local/bin/openbot
-Restart=on-failure
-
-[Install]
-WantedBy=default.target
-UNIT
-systemctl --user daemon-reload
-systemctl --user enable openbot
+target/release/openbot autostart
 systemctl --user restart openbot
 sleep 1
 journalctl --user -u openbot -n 4 --no-pager -o cat
-echo "Per tenerlo acceso anche senza aver fatto l'accesso al computer: loginctl enable-linger"

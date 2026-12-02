@@ -34,6 +34,39 @@ pub struct Reply {
 // A cold model on a CPU can take minutes before its first token.
 const IDLE: Duration = Duration::from_secs(600);
 
+/// Makes Ollama download a model. `on_progress` receives the percentage of the current file.
+pub async fn pull(http: &Client, url: &str, model: &str, mut on_progress: impl FnMut(u64)) -> Result<()> {
+    let request = http.post(format!("{url}/api/pull")).json(&json!({ "model": model }));
+    let response = request.send().await.context("Ollama non risponde")?;
+    let mut stream = response.bytes_stream();
+    let (mut buffer, mut done, mut shown) = (Vec::new(), false, 0);
+    while let Some(chunk) = tokio::time::timeout(IDLE, stream.next()).await.context("lo scaricamento si è fermato")? {
+        buffer.extend_from_slice(&chunk.context("scaricamento interrotto: riprova, riparte da dove era")?);
+        while let Some(end) = buffer.iter().position(|b| *b == b'\n') {
+            let line: Vec<u8> = buffer.drain(..=end).collect();
+            let event: Value = serde_json::from_slice(&line).unwrap_or_default();
+            if let Some(error) = event["error"].as_str() {
+                bail!("{error}");
+            }
+            done |= event["status"] == "success";
+            // small files follow the big one: never go back
+            if let (Some(total @ 1..), Some(now)) = (event["total"].as_u64(), event["completed"].as_u64())
+                && now * 100 / total > shown
+            {
+                shown = now * 100 / total;
+                on_progress(shown);
+            }
+        }
+    }
+    if !done {
+        bail!(
+            "{}",
+            if buffer.is_empty() { "scaricamento interrotto".into() } else { String::from_utf8_lossy(&buffer) }
+        );
+    }
+    Ok(())
+}
+
 /// Streams a completion. `on_text` receives the whole visible text so far.
 pub async fn chat(
     http: &Client,

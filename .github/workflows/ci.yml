@@ -1,13 +1,14 @@
 name: CI
 on:
   push:
-    branches: [main]
-    tags: ['v*']
   pull_request:
 permissions:
-  contents: write
+  contents: read
+env:
+  MACOSX_DEPLOYMENT_TARGET: '11.0'
+  AWS_LC_SYS_PREBUILT_NASM: 1
 jobs:
-  build:
+  web:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,14 +19,82 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci && npm run build
         working-directory: web
-      - run: rustup update stable && rustup default stable
-      - run: cargo fmt --check
+      - uses: actions/upload-artifact@v4
+        with: { name: web, path: web/dist }
+
+  build:
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # the oldest Ubuntu available: programs built there also run on newer systems
+          - { os: ubuntu-22.04, name: linux-x86_64 }
+          - { os: ubuntu-22.04-arm, name: linux-aarch64 }
+          - { os: windows-latest, name: windows-x86_64 }
+          - { os: macos-latest, name: macos-universal }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: web, path: web/dist }
+      - run: rustup update stable --no-self-update && rustup default stable && rustup component add clippy rustfmt
+      - if: runner.os == 'Linux'
+        run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
-      - if: startsWith(github.ref, 'refs/tags/')
-        env:
-          GH_TOKEN: ${{ github.token }}
+
+      - name: Linux
+        if: runner.os == 'Linux'
         run: |
           cargo build --release --locked
-          tar -C target/release -czf openbot-linux-x86_64.tar.gz openbot
-          gh release create "$GITHUB_REF_NAME" openbot-linux-x86_64.tar.gz --generate-notes
+          mkdir out && cp target/release/openbot out/openbot-${{ matrix.name }}
+          tar -C target/release -czf out/openbot-${{ matrix.name }}.tar.gz openbot
+          DISPLAY=:0 scripts/smoke.sh ~/.local/share/openbot sh -c 'target/release/openbot > /dev/null 2>&1 &'
+      - name: Windows
+        if: runner.os == 'Windows'
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static # nothing else to install
+        run: |
+          cargo build --release --locked
+          mkdir out && cp target/release/openbot.exe out/openbot-windows-x86_64.exe
+          scripts/smoke.sh "$(cygpath -u "$LOCALAPPDATA")/OpenBot" powershell -Command 'Start-Process out\openbot-windows-x86_64.exe'
+      - name: macOS
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
+          mkdir out
+          lipo -create -output out/openbot-macos-universal target/{aarch64,x86_64}-apple-darwin/release/openbot
+          app=out/OpenBot.app/Contents
+          mkdir -p $app/MacOS $app/Resources
+          cp out/openbot-macos-universal $app/MacOS/OpenBot
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          sed "s/VERSION/$version/" packaging/Info.plist > $app/Info.plist
+          sips -s format icns web/public/icon-512.png --out $app/Resources/OpenBot.icns
+          # without a paid certificate: Apple Silicon only needs a signature to exist
+          codesign --force --sign - out/openbot-macos-universal
+          codesign --force --sign - out/OpenBot.app
+          codesign --verify --strict out/OpenBot.app
+          ditto -c -k --keepParent out/OpenBot.app out/OpenBot-macos.zip
+          scripts/smoke.sh "$HOME/Library/Application Support/OpenBot" open out/OpenBot.app
+          rm -r out/OpenBot.app
+      - uses: actions/upload-artifact@v4
+        with: { name: '${{ matrix.name }}', path: out, if-no-files-found: error }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true, pattern: '*-*' }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          gh release create "$GITHUB_REF_NAME" out/* --title "OpenBot ${GITHUB_REF_NAME#v}" --generate-notes

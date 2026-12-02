@@ -1,14 +1,15 @@
-use crate::{db::Db, llm::ModelConfig, oauth::Endpoints, tools};
+use crate::{End, db::Db, llm::ModelConfig, oauth::Endpoints, tools, tunnel::Tunnel};
 use anyhow::{Result, bail};
 use reqwest::Client;
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
+    net::SocketAddr,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
     time::{Duration, Instant},
 };
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 use tokio_util::sync::CancellationToken;
 
 pub type Shared = Arc<App>;
@@ -29,6 +30,12 @@ pub struct App {
     pub failures: Mutex<HashMap<String, (u32, Instant)>>,
     /// Signed identity for each push service, and when it expires.
     pub push_tokens: Mutex<HashMap<String, (String, i64)>>,
+    /// Where this server listens, for the tunnel.
+    pub addr: OnceLock<SocketAddr>,
+    pub tunnel: Tunnel,
+    /// The model being downloaded: name, percent, error.
+    pub pull: Mutex<Value>,
+    pub ending: watch::Sender<Option<End>>,
 }
 
 #[derive(Default, Clone)]
@@ -53,12 +60,21 @@ impl App {
             refreshing: Default::default(),
             failures: Default::default(),
             push_tokens: Default::default(),
+            addr: Default::default(),
+            tunnel: Default::default(),
+            pull: Default::default(),
+            ending: watch::channel(None).0,
         }))
     }
 
     pub fn model(&self) -> Result<Option<ModelConfig>> {
         let Some(sealed) = self.db.setting("model")? else { return Ok(None) };
         Ok(Some(serde_json::from_str(&self.db.decrypt(&sealed)?)?))
+    }
+
+    /// The owner's choices about look and behaviour. The interface knows the defaults.
+    pub fn prefs(&self) -> Result<Value> {
+        Ok(self.db.setting("prefs")?.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or(json!({})))
     }
 
     pub fn public_url(&self) -> Result<String> {
@@ -74,6 +90,13 @@ impl App {
         self.events.send(event.to_string()).ok(); // fails only when nobody is connected
     }
 
+    /// A photo, or any other file attached to a conversation: only the latter have a dash in the name.
+    pub fn attachment_path(&self, name: &str) -> Result<PathBuf> {
+        let folder = if name.contains('-') { "files" } else { "media" };
+        Ok(self.dir.join(folder).join(tools::check_id(name)?))
+    }
+
+    /// Photos only: they can be read by anyone who knows the name.
     pub fn media_path(&self, name: &str) -> Result<PathBuf> {
         if !name.ends_with(".jpg") {
             bail!("foto non valida");
