@@ -16,7 +16,7 @@ up; echo "si apre"
 test -f "$own"; echo "copia accanto ai dati"
 curl -fs "$url/" | grep -q '<div id="root">'; echo "interfaccia inclusa"
 
-code=$("$own" reset-password | grep -o 'code=[0-9a-f]*' | cut -d= -f2)
+code=$("$own" reset-password | grep -om1 'code=[0-9a-f]*' | cut -d= -f2)
 send POST /api/setup "{\"code\":\"$code\",\"password\":\"solo-per-la-prova\",\"public_url\":\"$url\"}" >/dev/null; echo "password scelta"
 
 # on the Linux runners there is no systemd session to start it
