@@ -28,12 +28,13 @@ pub fn create(app: &Shared, title: &str, text: &str, attachments: &[String], aut
 /// answered with something else.
 pub fn send(app: &Shared, id: i64, text: &str, attachments: &[String]) -> Result<()> {
     claim(app, id, "status != 'running'")?;
-    let saved = close_calls(app, id, "L'utente non ha approvato l'azione e ha scritto un nuovo messaggio.").and_then(|()| {
-        app.db.exec(
-            "INSERT INTO messages (conversation_id, role, content, attachments) VALUES (?, 'user', ?, ?)",
-            (id, text, json!(attachments).to_string()),
-        )
-    });
+    let saved =
+        close_calls(app, id, "L'utente non ha approvato l'azione e ha scritto un nuovo messaggio.").and_then(|()| {
+            app.db.exec(
+                "INSERT INTO messages (conversation_id, role, content, attachments) VALUES (?, 'user', ?, ?)",
+                (id, text, json!(attachments).to_string()),
+            )
+        });
     if let Err(error) = saved {
         set_status(app, id, "error", Some(&format!("{error:#}")))?;
         return Err(error);
@@ -72,8 +73,11 @@ pub fn decide(app: &Shared, call: i64, approve: bool, edits: &Value) -> Result<(
             args[name] = value.clone();
         }
     }
-    let (status, result) =
-        if approve { ("approved", None) } else { ("denied", Some("L'utente ha rifiutato l'azione. Non riprovare: chiedi come procedere.")) };
+    let (status, result) = if approve {
+        ("approved", None)
+    } else {
+        ("denied", Some("L'utente ha rifiutato l'azione. Non riprovare: chiedi come procedere."))
+    };
     // two devices may answer together: only the first counts
     let updated = app.db.exec(
         "UPDATE tool_calls SET status = ?, result = ?, args = ? WHERE id = ? AND status = 'pending'",
@@ -301,7 +305,8 @@ fn needs_approval(app: &App, id: i64, tool: &Tool, tools: &[Tool], args: &Value)
         Some("ask") => return Ok(true),
         _ => {}
     }
-    let done = app.db.rows("SELECT name, result FROM tool_calls WHERE conversation_id = ? AND status = 'done'", [id])?;
+    let done =
+        app.db.rows("SELECT name, result FROM tool_calls WHERE conversation_id = ? AND status = 'done'", [id])?;
     let names = || done.iter().filter_map(|c| c["name"].as_str());
     let own = |name: &str| ["remember", "forget", "create_automation"].contains(&name);
     Ok(match tool.kind {

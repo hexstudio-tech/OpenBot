@@ -1,6 +1,7 @@
 pub mod basics;
 pub mod google;
 pub mod instagram;
+mod mail;
 pub mod mcp;
 pub mod web;
 
@@ -126,7 +127,10 @@ pub fn id<'a>(args: &'a Value, name: &str) -> Result<&'a str> {
 }
 
 pub fn check_id(value: &str) -> Result<&str> {
-    if value.is_empty() || !value.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) || value.starts_with('.') {
+    if value.is_empty()
+        || !value.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+        || value.starts_with('.')
+    {
         bail!("identificativo non valido: {value}");
     }
     Ok(value)

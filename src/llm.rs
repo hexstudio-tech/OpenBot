@@ -212,7 +212,8 @@ mod tests {
 
     #[test]
     fn ollama_gets_arguments_as_objects() {
-        let out = to_ollama(&json!({"role":"assistant","tool_calls":[{"function":{"name":"x","arguments":"{\"a\":1}"}}]}));
+        let out =
+            to_ollama(&json!({"role":"assistant","tool_calls":[{"function":{"name":"x","arguments":"{\"a\":1}"}}]}));
         assert_eq!(out["tool_calls"][0]["function"]["arguments"]["a"], 1);
         assert_eq!(to_ollama(&json!({"role":"user","content":"x"})), json!({"role":"user","content":"x"}));
     }

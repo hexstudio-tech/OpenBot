@@ -1,25 +1,18 @@
 use crate::{
     agent,
-    app::{App, Shared, random_token},
-    auth, llm, oauth, scheduler, tools,
+    app::{App, Shared},
+    auth, llm, oauth, scheduler, serve, tools,
 };
 use axum::{
     Json, Router,
-    body::Bytes,
-    extract::{
-        DefaultBodyLimit, Path, Query, State, WebSocketUpgrade,
-        ws::{Message, WebSocket},
-    },
-    http::{HeaderValue, StatusCode, Uri, header},
+    extract::{DefaultBodyLimit, Path, Query, State},
+    http::StatusCode,
     middleware,
     response::{IntoResponse, Redirect, Response},
     routing::{delete, get, post, put},
 };
-use rust_embed::RustEmbed;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::time::Duration;
-use tokio::sync::broadcast::error::RecvError;
 
 pub struct ApiError(pub StatusCode, pub String);
 pub type ApiResult = Result<Json<Value>, ApiError>;
@@ -48,14 +41,14 @@ const MAX_PHOTO: usize = 8 * 1024 * 1024; // Instagram's own limit
 pub fn router(app: Shared) -> Router {
     let private = Router::new()
         .route("/api/logout", post(auth::logout))
-        .route("/api/ws", get(websocket))
+        .route("/api/ws", get(serve::websocket))
         .route("/api/conversations", get(conversations).post(new_conversation))
         .route("/api/conversations/{id}", get(conversation).delete(delete_conversation))
         .route("/api/conversations/{id}/messages", post(new_message))
         .route("/api/conversations/{id}/stop", post(stop))
         .route("/api/conversations/{id}/resume", post(resume))
         .route("/api/calls/{id}", post(decide))
-        .route("/api/photos", post(upload))
+        .route("/api/photos", post(serve::upload))
         .route("/api/automations", get(automations).post(new_automation))
         .route("/api/automations/{id}", put(edit_automation).delete(delete_automation))
         .route("/api/automations/{id}/run", post(run_automation))
@@ -76,73 +69,13 @@ pub fn router(app: Shared) -> Router {
         .route("/api/setup", post(auth::setup))
         .route("/api/login", post(auth::login))
         .route("/oauth/{provider}/callback", get(oauth_callback))
-        .route("/media/{name}", get(media))
+        .route("/media/{name}", get(serve::media))
         .merge(private)
-        .fallback(assets)
+        .fallback(serve::assets)
         .layer(DefaultBodyLimit::max(MAX_PHOTO))
         .layer(middleware::from_fn(auth::same_origin))
-        .layer(middleware::map_response(security_headers))
+        .layer(middleware::map_response(serve::security_headers))
         .with_state(app)
-}
-
-async fn security_headers(mut response: Response) -> Response {
-    let headers = response.headers_mut();
-    // images only from here: an external image in an answer could carry data out in its address
-    let policy = "default-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; \
-                  form-action 'self'; frame-ancestors 'none'";
-    headers.insert("content-security-policy", HeaderValue::from_static(policy));
-    headers.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
-    headers.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
-    headers.entry(header::CACHE_CONTROL).or_insert(HeaderValue::from_static("no-store"));
-    response
-}
-
-#[derive(RustEmbed)]
-#[folder = "web/dist"]
-struct Web;
-
-async fn assets(uri: Uri) -> Response {
-    let path = uri.path().trim_start_matches('/');
-    if path.starts_with("api/") {
-        return ApiError(StatusCode::NOT_FOUND, "Indirizzo inesistente".into()).into_response();
-    }
-    let path = if path.is_empty() { "index.html" } else { path };
-    let Some(file) = Web::get(path) else {
-        let hint = if path == "index.html" { "Interfaccia non compilata: esegui «npm run build» in web/ e ricompila" } else { "Non trovato" };
-        return (StatusCode::NOT_FOUND, hint).into_response();
-    };
-    let kind = mime_guess::from_path(path).first_or_octet_stream();
-    // names under assets/ contain a hash of their content
-    let cache = if path.starts_with("assets/") { "public, max-age=31536000, immutable" } else { "no-cache" };
-    ([(header::CONTENT_TYPE, kind.as_ref()), (header::CACHE_CONTROL, cache)], file.data).into_response()
-}
-
-async fn websocket(State(app): State<Shared>, upgrade: WebSocketUpgrade) -> Response {
-    upgrade.on_upgrade(move |socket| forward_events(app, socket))
-}
-
-async fn forward_events(app: Shared, mut socket: WebSocket) {
-    let mut events = app.events.subscribe();
-    // Cloudflare closes connections that stay silent for 100 seconds
-    let mut ping = tokio::time::interval(Duration::from_secs(30));
-    loop {
-        let message = tokio::select! {
-            event = events.recv() => match event {
-                Ok(text) => Message::text(text),
-                // a slow connection missed something: ask it to reload
-                Err(RecvError::Lagged(_)) => Message::text(json!({ "type": "reload" }).to_string()),
-                Err(RecvError::Closed) => return,
-            },
-            _ = ping.tick() => Message::Ping(Bytes::new()),
-            incoming = socket.recv() => match incoming {
-                Some(Ok(_)) => continue,
-                _ => return,
-            },
-        };
-        if socket.send(message).await.is_err() {
-            return;
-        }
-    }
 }
 
 fn with_json(mut row: Value, fields: &[&str]) -> Value {
@@ -261,22 +194,6 @@ async fn decide(State(app): State<Shared>, Path(id): Path<i64>, Json(body): Json
     OK
 }
 
-async fn upload(State(app): State<Shared>, body: Bytes) -> ApiResult {
-    if !body.starts_with(&[0xff, 0xd8, 0xff]) {
-        return Err(ApiError::bad("Il file non è una foto JPEG"));
-    }
-    // the name is the only protection of the public address, so it must be impossible to guess
-    let name = format!("{}.jpg", &random_token()[..32]);
-    tokio::fs::write(app.media_path(&name)?, &body).await?;
-    Ok(Json(json!({ "name": name })))
-}
-
-async fn media(State(app): State<Shared>, Path(name): Path<String>) -> Result<Response, ApiError> {
-    let missing = |_| ApiError(StatusCode::NOT_FOUND, "Foto non trovata".into());
-    let bytes = tokio::fs::read(app.media_path(&name)?).await.map_err(missing)?;
-    Ok(([(header::CONTENT_TYPE, "image/jpeg"), (header::CACHE_CONTROL, "private, max-age=86400")], bytes).into_response())
-}
-
 async fn automations(State(app): State<Shared>) -> ApiResult {
     Ok(Json(json!(app.db.rows("SELECT * FROM automations ORDER BY id", [])?)))
 }
@@ -344,7 +261,11 @@ async fn accounts(State(app): State<Shared>) -> ApiResult {
     let tools = tools::available(&app)?.into_iter().map(|t| {
         let policy = policies.iter().find(|p| p["name"] == t.name.as_str()).map(|p| p["policy"].clone());
         json!({ "name": t.name, "label": t.label, "group": t.group, "policy": policy.unwrap_or(json!("default")),
-            "asks": t.kind == tools::Kind::Write })
+            "asks": match t.kind {
+                tools::Kind::Write => "always",
+                tools::Kind::Fetch | tools::Kind::Memory => "sometimes",
+                tools::Kind::Read | tools::Kind::Private => "never",
+            } })
     });
     Ok(Json(json!({
         "providers": providers,
@@ -365,7 +286,11 @@ struct Credentials {
     client_secret: String,
 }
 
-async fn save_provider(State(app): State<Shared>, Path(provider): Path<String>, Json(c): Json<Credentials>) -> ApiResult {
+async fn save_provider(
+    State(app): State<Shared>,
+    Path(provider): Path<String>,
+    Json(c): Json<Credentials>,
+) -> ApiResult {
     let (id, secret) = (c.client_id.trim(), c.client_secret.trim());
     if !oauth::PROVIDERS.contains(&provider.as_str()) || id.is_empty() || secret.is_empty() {
         return Err(ApiError::bad("Servono sia l'ID sia il segreto"));
@@ -388,7 +313,11 @@ struct Callback {
     error: String,
 }
 
-async fn oauth_callback(State(app): State<Shared>, Path(provider): Path<String>, Query(q): Query<Callback>) -> Response {
+async fn oauth_callback(
+    State(app): State<Shared>,
+    Path(provider): Path<String>,
+    Query(q): Query<Callback>,
+) -> Response {
     let outcome = if q.error.is_empty() {
         oauth::finish(&app, &provider, &q.code, &q.state).await
     } else {

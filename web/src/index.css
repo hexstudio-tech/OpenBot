@@ -1,0 +1,156 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/atkinson-hyperlegible-next';
+
+/* Carbon-copy forms: blue-black ink, pale desk, and a yellow copy that only ever means "your turn". */
+@theme {
+  --font-sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  --color-desk: #e8ebf2;
+  --color-paper: #fbfcfe;
+  --color-ink: #1a2140;
+  --color-muted: #525b7a;
+  --color-line: #c9cfde;
+  --color-carbon: #2a3a9b;
+  --color-on-carbon: #ffffff;
+  --color-slip: #ffe066;
+  --color-slip-ink: #211c05;
+  --color-slip-line: #a88a17;
+  --color-danger: #a8231b;
+  --color-done: #1c6844;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-desk: #12162a;
+    --color-paper: #1b2039;
+    --color-ink: #e8ebf7;
+    --color-muted: #b4bcd9;
+    --color-line: #363e61;
+    --color-carbon: #a9b7ff;
+    --color-on-carbon: #12162a;
+    --color-slip: #f3d35b;
+    --color-danger: #ff9f95;
+    --color-done: #82d4a8;
+  }
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+  body {
+    @apply bg-desk font-sans text-ink antialiased;
+  }
+  button:not(:disabled),
+  select,
+  summary {
+    cursor: pointer;
+  }
+  a,
+  button,
+  input,
+  label,
+  select,
+  summary,
+  textarea {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-carbon);
+    outline-offset: 2px;
+  }
+  .slip :focus-visible {
+    outline-color: var(--color-slip-ink);
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+}
+
+/* Text written by the model. */
+@layer components {
+  .prose {
+    @apply leading-relaxed wrap-anywhere;
+    > * + * {
+      @apply mt-3;
+    }
+    a {
+      @apply text-carbon underline underline-offset-2;
+    }
+    h1,
+    h2,
+    h3,
+    h4 {
+      @apply mt-5 text-lg font-bold;
+    }
+    ul {
+      @apply list-disc pl-5;
+    }
+    ol {
+      @apply list-decimal pl-6;
+    }
+    li + li {
+      @apply mt-1;
+    }
+    code {
+      @apply rounded bg-ink/8 px-1 py-0.5 font-mono text-[0.9em];
+    }
+    pre {
+      @apply overflow-x-auto rounded-md bg-ink/8 p-3;
+      code {
+        @apply bg-transparent p-0;
+      }
+    }
+    blockquote {
+      @apply border-l-2 border-line pl-3 text-muted;
+    }
+    table {
+      @apply block overflow-x-auto text-sm;
+    }
+    th,
+    td {
+      @apply border border-line px-2 py-1 text-left;
+    }
+  }
+}
+
+/* Two halves of one sheet. The notches where they meet show that the lower one tears off. */
+.slip {
+  color-scheme: light; /* yellow in both themes, so its controls must stay light too */
+  filter: drop-shadow(0 1px 1px rgb(26 33 64 / 0.25)) drop-shadow(0 6px 10px rgb(26 33 64 / 0.12));
+}
+.slip-sheet {
+  mask: radial-gradient(circle 7px at 0 100%, #0000 98%, #000) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle 7px at 100% 100%, #0000 98%, #000) 100% 0 / 51% 100% no-repeat;
+}
+.slip-stub {
+  mask: radial-gradient(circle 7px at 0 0, #0000 98%, #000) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle 7px at 100% 0, #0000 98%, #000) 100% 0 / 51% 100% no-repeat;
+  transform-origin: 0 0;
+  transition:
+    transform 0.35s cubic-bezier(0.4, 0, 0.7, 0.2),
+    opacity 0.35s ease-in;
+}
+.slip[data-signed] .slip-stub {
+  transform: translateY(28px) rotate(4deg);
+  opacity: 0;
+}
+
+.working {
+  animation: working 1.4s ease-in-out infinite alternate;
+}
+@keyframes working {
+  from {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .working {
+    animation: none;
+  }
+  .slip[data-signed] .slip-stub {
+    transform: none;
+  }
+}

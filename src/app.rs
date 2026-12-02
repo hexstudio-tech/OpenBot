@@ -41,7 +41,8 @@ impl App {
         Ok(Arc::new(Self {
             db: Db::open(dir)?,
             dir: dir.to_path_buf(),
-            http: Client::builder().connect_timeout(Duration::from_secs(10)).build()?,
+            // title case: some proxies placed before llama.cpp mishandle a lowercase "host"
+            http: Client::builder().connect_timeout(Duration::from_secs(10)).http1_title_case_headers().build()?,
             web: tools::web::public_client()?,
             endpoints,
             events: broadcast::channel(2048).0,

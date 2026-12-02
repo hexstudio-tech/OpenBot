@@ -47,7 +47,8 @@ impl<'a> Session<'a> {
         if let Some(id) = response.headers().get("mcp-session-id") {
             self.id = Some(id.to_str()?.to_string());
         }
-        let streamed = response.headers().get("content-type").is_some_and(|t| t.as_bytes().starts_with(b"text/event-stream"));
+        let streamed =
+            response.headers().get("content-type").is_some_and(|t| t.as_bytes().starts_with(b"text/event-stream"));
         let reply = if streamed { read_event(response).await? } else { response.json().await? };
         if let Some(message) = reply["error"]["message"].as_str() {
             bail!("il server MCP ha risposto: {message}");

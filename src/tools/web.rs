@@ -18,12 +18,22 @@ const MAX_PAGE: usize = 3_000_000;
 
 pub fn tools() -> Vec<Tool> {
     vec![
-        tool("Web", Kind::Read, "web_search", "Cerca sul web", "Cerca sul web. Restituisce titoli, indirizzi ed estratti.", &[
-            ("query", "Parole da cercare", "string", true),
-        ]),
-        tool("Web", Kind::Fetch, "web_fetch", "Leggi pagina", "Legge il testo di una pagina web pubblica.", &[
-            ("url", "Indirizzo completo", "string", true),
-        ]),
+        tool(
+            "Web",
+            Kind::Read,
+            "web_search",
+            "Cerca sul web",
+            "Cerca sul web. Restituisce titoli, indirizzi ed estratti.",
+            &[("query", "Parole da cercare", "string", true)],
+        ),
+        tool(
+            "Web",
+            Kind::Fetch,
+            "web_fetch",
+            "Leggi pagina",
+            "Legge il testo di una pagina web pubblica.",
+            &[("url", "Indirizzo completo", "string", true)],
+        ),
     ]
 }
 
@@ -207,9 +217,19 @@ mod tests {
     #[test]
     fn home_network_is_unreachable() {
         for blocked in [
-            "http://127.0.0.1:11434", "http://192.168.1.1", "http://10.0.0.1", "http://169.254.169.254/latest",
-            "http://[::1]/", "http://[::ffff:127.0.0.1]/", "http://[fd00::1]/", "http://[64:ff9b::7f00:1]/",
-            "http://[2002:7f00:1::]/", "http://2130706433/", "http://0x7f.1/", "http://0.0.0.0", "http://100.64.0.1",
+            "http://127.0.0.1:11434",
+            "http://192.168.1.1",
+            "http://10.0.0.1",
+            "http://169.254.169.254/latest",
+            "http://[::1]/",
+            "http://[::ffff:127.0.0.1]/",
+            "http://[fd00::1]/",
+            "http://[64:ff9b::7f00:1]/",
+            "http://[2002:7f00:1::]/",
+            "http://2130706433/",
+            "http://0x7f.1/",
+            "http://0.0.0.0",
+            "http://100.64.0.1",
             "file:///etc/passwd",
         ] {
             assert!(check_url(&Url::parse(blocked).unwrap()).is_err(), "{blocked}");
@@ -230,6 +250,9 @@ mod tests {
         let page = r#"<a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fa%3Fb%3D1&amp;rut=x">Titolo <b>uno</b></a>
             <a class="result__snippet" href="x">Un <b>estratto</b> &amp; altro</a>
             <a class="result__a" href="https://duckduckgo.com/y.js?ad=1">Pubblicità</a>"#;
-        assert_eq!(parse_duckduckgo(page), [("Titolo uno".into(), "https://example.com/a?b=1".into(), "Un estratto & altro".into())]);
+        assert_eq!(
+            parse_duckduckgo(page),
+            [("Titolo uno".into(), "https://example.com/a?b=1".into(), "Un estratto & altro".into())]
+        );
     }
 }

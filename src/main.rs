@@ -7,6 +7,7 @@ mod history;
 mod llm;
 mod oauth;
 mod scheduler;
+mod serve;
 #[cfg(test)]
 mod tests;
 mod tools;
@@ -35,7 +36,8 @@ async fn main() -> Result<()> {
         println!("{HELP}");
         return Ok(());
     }
-    let app = app::App::open(&dir, Default::default()).with_context(|| format!("cartella dei dati {}", dir.display()))?;
+    let app =
+        app::App::open(&dir, Default::default()).with_context(|| format!("cartella dei dati {}", dir.display()))?;
     let addr: SocketAddr =
         env::var("OPENBOT_ADDR").unwrap_or("127.0.0.1:7777".into()).parse().context("OPENBOT_ADDR non valido")?;
     if command.is_some() {

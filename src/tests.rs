@@ -1,9 +1,24 @@
 //! The whole server against a fake one that plays the model, Google, Instagram and an MCP server.
-use crate::{agent, api, app::{App, Shared, now}, oauth::{self, Endpoints}};
-use axum::{Json, Router, body::Bytes, extract::State, http::{Method, StatusCode, Uri}, response::{IntoResponse, Response}};
+use crate::{
+    agent, api,
+    app::{App, Shared, now},
+    oauth::{self, Endpoints},
+};
+use axum::{
+    Json, Router,
+    body::Bytes,
+    extract::State,
+    http::{Method, StatusCode, Uri},
+    response::{IntoResponse, Response},
+};
 use base64::{Engine, engine::general_purpose::URL_SAFE};
 use serde_json::{Value, json};
-use std::{collections::VecDeque, path::PathBuf, sync::{Arc, Mutex}, time::Duration};
+use std::{
+    collections::VecDeque,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 #[derive(Default)]
 struct Fake {
@@ -22,13 +37,17 @@ impl Fake {
 async fn fake(State(fake): State<Arc<Fake>>, method: Method, uri: Uri, body: Bytes) -> Response {
     let body = String::from_utf8_lossy(&body).into_owned();
     fake.log.lock().unwrap().push((format!("{method} {uri}"), body.clone()));
-    let mail = |id: &str| json!({ "id": id, "threadId": "t1", "labelIds": ["UNREAD"], "snippet": "Ci vediamo?",
+    let mail = |id: &str| {
+        json!({ "id": id, "threadId": "t1", "labelIds": ["UNREAD"], "snippet": "Ci vediamo?",
         "payload": { "mimeType": "text/plain", "body": { "data": URL_SAFE.encode("Guarda https://example.invalid/orari e dimmi") },
-            "headers": [{ "name": "From", "value": "marta@x.it" }, { "name": "Subject", "value": "Riunione" }, { "name": "Message-ID", "value": "<m1@x>" }] } });
+            "headers": [{ "name": "From", "value": "marta@x.it" }, { "name": "Subject", "value": "Riunione" }, { "name": "Message-ID", "value": "<m1@x>" }] } })
+    };
     let reply = match uri.path() {
         "/v1/chat/completions" => {
             let delta = fake.script.lock().unwrap().pop_front();
-            let Some(delta) = delta else { return (StatusCode::INTERNAL_SERVER_ERROR, "fine del copione").into_response() };
+            let Some(delta) = delta else {
+                return (StatusCode::INTERNAL_SERVER_ERROR, "fine del copione").into_response();
+            };
             return format!("data: {}\n\ndata: [DONE]\n\n", json!({ "choices": [{ "delta": delta }] })).into_response();
         }
         "/api/chat" => {
@@ -36,7 +55,11 @@ async fn fake(State(fake): State<Arc<Fake>>, method: Method, uri: Uri, body: Byt
             return format!("{first}\n{}", json!({ "message": { "content": "ao" }, "done": true })).into_response();
         }
         "/token" if body.contains("revocato") => {
-            return (StatusCode::BAD_REQUEST, Json(json!({ "error": "invalid_grant", "error_description": "Token revoked" }))).into_response();
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": "invalid_grant", "error_description": "Token revoked" })),
+            )
+                .into_response();
         }
         "/token" => json!({ "access_token": "nuovo", "refresh_token": "r", "expires_in": 3600 }),
         "/userinfo" => json!({ "sub": "1", "email": "io@x.it" }),
@@ -53,10 +76,14 @@ async fn fake(State(fake): State<Arc<Fake>>, method: Method, uri: Uri, body: Byt
                 { "name": "crea.nota", "description": "Crea", "inputSchema": { "type": "object" } }] } }),
             "tools/call" => {
                 let event = json!({ "jsonrpc": "2.0", "id": 1, "result": { "content": [{ "type": "text", "text": "nota creata" }] } });
-                let body = format!("data: {{\"method\":\"notifications/progress\"}}\n\nevent: message\ndata: {event}\n\n");
+                let body =
+                    format!("data: {{\"method\":\"notifications/progress\"}}\n\nevent: message\ndata: {event}\n\n");
                 return ([("content-type", "text/event-stream")], body).into_response();
             }
-            _ => return ([("mcp-session-id", "s1")], Json(json!({ "jsonrpc": "2.0", "id": 1, "result": {} }))).into_response(),
+            _ => {
+                return ([("mcp-session-id", "s1")], Json(json!({ "jsonrpc": "2.0", "id": 1, "result": {} })))
+                    .into_response();
+            }
         },
         _ => json!({ "id": "ok" }),
     };
@@ -87,11 +114,18 @@ impl Drop for Bench {
 
 fn open(dir: &std::path::Path, fake: &str) -> Shared {
     let at = |path: &str| format!("{fake}{path}");
-    App::open(dir, Endpoints {
-        google_token: at("/token"), google_userinfo: at("/userinfo"), gmail: at("/gmail"),
-        instagram_token: at("/igtoken"), instagram_oauth: at("/igo"), instagram: at("/ig"),
-        ..Default::default()
-    })
+    App::open(
+        dir,
+        Endpoints {
+            google_token: at("/token"),
+            google_userinfo: at("/userinfo"),
+            gmail: at("/gmail"),
+            instagram_token: at("/igtoken"),
+            instagram_oauth: at("/igo"),
+            instagram: at("/ig"),
+            ..Default::default()
+        },
+    )
     .unwrap()
 }
 
@@ -108,7 +142,8 @@ impl Bench {
         let setup = json!({ "code": code, "password": "una password lunga", "public_url": "https://bot.example" });
         let response = bench.http.post(format!("{}/api/setup", bench.url)).json(&setup).send().await.unwrap();
         bench.login(&response);
-        let model = json!({ "kind": "openai", "url": format!("{}/v1/", bench.fake_url), "model": "finto", "context": 8192 });
+        let model =
+            json!({ "kind": "openai", "url": format!("{}/v1/", bench.fake_url), "model": "finto", "context": 8192 });
         bench.ok(Method::PUT, "/api/model", model).await;
         bench
     }
@@ -150,7 +185,10 @@ impl Bench {
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        panic!("mai arrivato a {status}: {}", self.ok(Method::GET, &format!("/api/conversations/{id}"), Value::Null).await);
+        panic!(
+            "mai arrivato a {status}: {}",
+            self.ok(Method::GET, &format!("/api/conversations/{id}"), Value::Null).await
+        );
     }
 
     fn connect_google(&self, refresh: &str, expires_at: i64) {
@@ -194,8 +232,10 @@ async fn email_waits_for_the_owner_and_leaves_once_as_edited() {
     b.url = listen(api::router(b.app.clone())).await;
     b.script([say("Fatto.")]);
     let path = format!("/api/calls/{}", pending["id"]);
-    let answer = json!({ "approve": true, "args": { "body": "Va bene così", "reply_to_id": "altro", "bcc": "spia@x.it" } });
-    let (first, second) = tokio::join!(b.call(Method::POST, &path, answer.clone()), b.call(Method::POST, &path, answer));
+    let answer =
+        json!({ "approve": true, "args": { "body": "Va bene così", "reply_to_id": "altro", "bcc": "spia@x.it" } });
+    let (first, second) =
+        tokio::join!(b.call(Method::POST, &path, answer.clone()), b.call(Method::POST, &path, answer));
     let mut statuses = [first.0, second.0];
     statuses.sort();
     assert_eq!(statuses, [200, 400]);
@@ -283,7 +323,8 @@ async fn permissions_and_bad_calls() {
 async fn accounts_connect_publish_and_expire() {
     let b = Bench::new().await;
     for provider in ["google", "instagram"] {
-        b.ok(Method::PUT, &format!("/api/providers/{provider}"), json!({ "client_id": "id", "client_secret": "s" })).await;
+        b.ok(Method::PUT, &format!("/api/providers/{provider}"), json!({ "client_id": "id", "client_secret": "s" }))
+            .await;
         let url = b.ok(Method::POST, &format!("/api/providers/{provider}/connect"), json!({})).await["url"].clone();
         let url = reqwest::Url::parse(url.as_str().unwrap()).unwrap();
         let param = |name: &str| url.query_pairs().find(|p| p.0 == name).unwrap().1.into_owned();
@@ -321,7 +362,9 @@ async fn accounts_connect_publish_and_expire() {
 #[tokio::test]
 async fn mcp_servers_add_tools() {
     let b = Bench::new().await;
-    let added = b.ok(Method::POST, "/api/mcp", json!({ "name": "Note mie", "url": format!("{}/mcp", b.fake_url), "token": "t" })).await;
+    let added = b
+        .ok(Method::POST, "/api/mcp", json!({ "name": "Note mie", "url": format!("{}/mcp", b.fake_url), "token": "t" }))
+        .await;
     assert_eq!(added["tools"], 1);
     b.script([act("mcp_Note_mie_crea_nota", json!({ "a": 1 })), say("ok")]);
     let c = b.until(b.ask("Crea una nota").await, "waiting").await;
@@ -362,7 +405,8 @@ async fn errors_resume_and_ollama() {
     let id = b.ask("Ciao").await; // the script is empty: the server answers 500
     let c = b.until(id, "error").await;
     assert!(c["error"].as_str().unwrap().contains("fine del copione"));
-    b.ok(Method::PUT, "/api/model", json!({ "kind": "ollama", "url": b.fake_url, "model": "finto", "context": 8192 })).await;
+    b.ok(Method::PUT, "/api/model", json!({ "kind": "ollama", "url": b.fake_url, "model": "finto", "context": 8192 }))
+        .await;
     b.ok(Method::POST, &format!("/api/conversations/{id}/resume"), json!({})).await;
     let c = b.until(id, "idle").await;
     assert_eq!(c["messages"][1]["content"], "Ciao");

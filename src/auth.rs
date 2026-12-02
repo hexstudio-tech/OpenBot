@@ -98,21 +98,30 @@ pub struct Setup {
     public_url: String,
 }
 
-pub async fn setup(State(app): State<Shared>, headers: HeaderMap, Json(body): Json<Setup>) -> Result<Response, ApiError> {
+pub async fn setup(
+    State(app): State<Shared>,
+    headers: HeaderMap,
+    Json(body): Json<Setup>,
+) -> Result<Response, ApiError> {
     check_attempts(&app, &headers)?;
     let expected = setup_code(&app)?.ok_or(ApiError(StatusCode::CONFLICT, "OpenBot è già configurato".into()))?;
     if digest(&body.code) != digest(&expected) {
         record_failure(&app, &headers);
-        return Err(ApiError(StatusCode::FORBIDDEN, "Il codice non corrisponde a quello mostrato nel terminale".into()));
+        return Err(ApiError(
+            StatusCode::FORBIDDEN,
+            "Il codice non corrisponde a quello mostrato nel terminale".into(),
+        ));
     }
     if body.password.chars().count() < MIN_PASSWORD {
         return Err(ApiError::bad(format!("La password deve avere almeno {MIN_PASSWORD} caratteri")));
     }
     let url = crate::api::clean_url(&body.public_url)?;
     let password = body.password;
-    let hash = tokio::task::spawn_blocking(move || Argon2::default().hash_password(password.as_bytes()).map(|h| h.to_string()))
-        .await?
-        .map_err(|e| anyhow!("{e}"))?;
+    let hash = tokio::task::spawn_blocking(move || {
+        Argon2::default().hash_password(password.as_bytes()).map(|h| h.to_string())
+    })
+    .await?
+    .map_err(|e| anyhow!("{e}"))?;
     // of two simultaneous setups only one can win
     if app.db.exec("INSERT OR IGNORE INTO settings VALUES ('password', ?)", [hash])? == 0 {
         return Err(ApiError(StatusCode::CONFLICT, "OpenBot è già configurato".into()));
@@ -127,7 +136,11 @@ pub struct Login {
     password: String,
 }
 
-pub async fn login(State(app): State<Shared>, headers: HeaderMap, Json(body): Json<Login>) -> Result<Response, ApiError> {
+pub async fn login(
+    State(app): State<Shared>,
+    headers: HeaderMap,
+    Json(body): Json<Login>,
+) -> Result<Response, ApiError> {
     check_attempts(&app, &headers)?;
     let Some(hash) = app.db.setting("password")? else {
         return Err(ApiError(StatusCode::CONFLICT, "Configura prima OpenBot".into()));

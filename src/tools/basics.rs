@@ -5,18 +5,34 @@ use serde_json::Value;
 
 pub fn tools() -> Vec<Tool> {
     vec![
-        tool("Memoria", Kind::Memory, "remember", "Memorizza", "Salva per sempre un fatto o una preferenza dell'utente.", &[
-            ("text", "Una frase completa", "string", true),
-        ]),
-        tool("Memoria", Kind::Memory, "forget", "Dimentica", "Elimina un ricordo salvato.", &[
-            ("memory_id", "Numero del ricordo", "string", true),
-        ]),
-        tool("Automazioni", Kind::Write, "create_automation", "Crea automazione",
-            "Programma un incarico che si ripete da solo.", &[
-            ("title", "Titolo breve", "string", true),
-            ("prompt", "Istruzioni complete per l'incarico", "string", true),
-            ("cron", "Cron a 5 campi, ora locale. Ogni giorno alle 8: 0 8 * * *", "string", true),
-        ]),
+        tool(
+            "Memoria",
+            Kind::Memory,
+            "remember",
+            "Memorizza",
+            "Salva per sempre un fatto o una preferenza dell'utente.",
+            &[("text", "Una frase completa", "string", true)],
+        ),
+        tool(
+            "Memoria",
+            Kind::Memory,
+            "forget",
+            "Dimentica",
+            "Elimina un ricordo salvato.",
+            &[("memory_id", "Numero del ricordo", "string", true)],
+        ),
+        tool(
+            "Automazioni",
+            Kind::Write,
+            "create_automation",
+            "Crea automazione",
+            "Programma un incarico che si ripete da solo.",
+            &[
+                ("title", "Titolo breve", "string", true),
+                ("prompt", "Istruzioni complete per l'incarico", "string", true),
+                ("cron", "Cron a 5 campi, ora locale. Ogni giorno alle 8: 0 8 * * *", "string", true),
+            ],
+        ),
     ]
 }
 

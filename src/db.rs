@@ -111,17 +111,11 @@ impl Db {
     }
 
     pub fn setting(&self, key: &str) -> Result<Option<String>> {
-        Ok(self
-            .lock()
-            .query_row("SELECT value FROM settings WHERE key = ?", [key], |r| r.get(0))
-            .optional()?)
+        Ok(self.lock().query_row("SELECT value FROM settings WHERE key = ?", [key], |r| r.get(0)).optional()?)
     }
 
     pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
-        self.exec(
-            "INSERT INTO settings VALUES (?, ?) ON CONFLICT DO UPDATE SET value = excluded.value",
-            [key, value],
-        )?;
+        self.exec("INSERT INTO settings VALUES (?, ?) ON CONFLICT DO UPDATE SET value = excluded.value", [key, value])?;
         Ok(())
     }
 
@@ -132,7 +126,7 @@ impl Db {
     }
 
     pub fn decrypt(&self, text: &str) -> Result<String> {
-        let raw = B64.decode(text)?;
+        let raw = B64.decode(text).context("dato cifrato non valido")?;
         let (nonce, sealed) = raw.split_at_checked(12).context("dato cifrato non valido")?;
         let nonce: [u8; 12] = nonce.try_into()?;
         let plain = self

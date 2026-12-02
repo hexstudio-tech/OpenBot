@@ -44,13 +44,13 @@ un solo eseguibile, modelli locali, account personali, approvazioni dal telefono
  telefono / PC ──https──> Cloudflare ──tunnel──> 127.0.0.1:7777
                                                      │
  ┌───────────────────────── openbot (un processo) ───┴─────────────────┐
- │ api.rs / auth.rs   HTTP, WebSocket, accesso                         │
- │ agent.rs           ciclo: modello → strumenti → conferma → modello  │
- │ llm.rs             Ollama · llama.cpp · vLLM · compatibili OpenAI   │
- │ tools/             web, memoria, Google, Instagram, MCP             │
- │ oauth.rs           collegamento account e rinnovo dei token         │
- │ scheduler.rs       automazioni                                      │
- │ db.rs              SQLite, token cifrati                            │
+ │ api.rs serve.rs auth.rs   HTTP, WebSocket, interfaccia, accesso     │
+ │ agent.rs history.rs       modello → strumenti → conferma → modello  │
+ │ llm.rs                    Ollama · llama.cpp · vLLM · OpenAI        │
+ │ tools/                    web, memoria, Google, Instagram, MCP      │
+ │ oauth.rs                  collegamento account e rinnovo dei token  │
+ │ scheduler.rs              automazioni                               │
+ │ db.rs                     SQLite, token cifrati                     │
  └─────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -110,7 +110,7 @@ Limite dichiarato: chi controlla il tuo utente sul computer controlla anche Open
 - **Il limite vero è il modello.** Un 3B sceglie male tra venti strumenti. Per questo il modello riceve
   solo gli strumenti degli account collegati, e ognuno si può spegnere. Consigliato: da 8B in su con
   supporto agli strumenti.
-- **Collegare Google la prima volta richiede una decina di minuti** nella console. È il prezzo di non
+- **Collegare Google la prima volta richiede vari passaggi** nella console. È il prezzo di non
   passare da un nostro server. L'interfaccia guida passo per passo.
 - **In modalità «Test» Google fa scadere l'accesso dopo 7 giorni.** Bisogna portare l'app «In
   produzione» e accettare l'avviso «app non verificata».
@@ -122,9 +122,9 @@ Limite dichiarato: chi controlla il tuo utente sul computer controlla anche Open
 
 ## 8. Fasi
 
-1. Nucleo: database, accesso, client dei modelli, ciclo dell'agente con approvazioni
-2. Strumenti: web, memoria, Google, Instagram, MCP, automazioni
-3. Interfaccia
-4. Verifica: test automatici con servizi finti, prova con un modello locale vero, prova nel browser e
-   attraverso Cloudflare
-5. Prova con account reali (richiede le credenziali del proprietario), poi pubblicazione
+- [x] Nucleo: database, accesso, client dei modelli, ciclo dell'agente con approvazioni
+- [x] Strumenti: web, memoria, Google, Instagram, MCP, automazioni
+- [x] Interfaccia per telefono e desktop
+- [x] Prove con servizi simulati, con modelli locali veri, nel browser e attraverso Cloudflare
+- [ ] Prova con account Google e Instagram reali
+- [ ] Notifiche push quando serve una conferma
