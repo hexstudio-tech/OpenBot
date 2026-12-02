@@ -31,11 +31,13 @@ fi
 "$@"; sleep 3; curl -fs http://127.0.0.1:7778/api/state >/dev/null && exit 1
 echo "aperto due volte resta uno solo"
 
-# downloads the real cloudflared; only its own failure to reach Cloudflare is tolerated
+# downloads the real cloudflared
 send PUT /api/tunnel '{"mode":"quick"}' >/dev/null
 for _ in $(seq 60); do state=$(send GET /api/tunnel '{}'); grep -q '"online":true' <<<"$state" && break; sleep 1; done
 echo "tunnel: $(grep -o '"online":[a-z]*\|"error":"[^"]*"' <<<"$state" | tr '\n' ' ')"
-test -f "$data/bin/cloudflared" -o -f "$data/bin/cloudflared.exe" || command -v cloudflared >/dev/null
+# GitHub allows 60 anonymous requests an hour per address, and CI machines share theirs
+if grep -q '403.*api\.github\.com' <<<"$state"; then echo "ATTENZIONE: cloudflared non provato, limite di GitHub"
+else test -f "$data/bin/cloudflared" -o -f "$data/bin/cloudflared.exe" || command -v cloudflared >/dev/null; fi
 send PUT /api/tunnel '{"mode":"off"}' >/dev/null
 
 send POST /api/system/quit '{}' >/dev/null || true
