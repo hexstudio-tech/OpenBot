@@ -1,7 +1,7 @@
 use crate::{
     agent,
     app::{App, Shared},
-    auth, llm, oauth, scheduler, serve, tools,
+    auth, llm, oauth, push, scheduler, serve, tools,
 };
 use axum::{
     Json, Router,
@@ -63,6 +63,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/model", put(save_model))
         .route("/api/models", post(models))
         .route("/api/memories/{id}", delete(delete_memory))
+        .route("/api/push", get(push::key).put(push::subscribe).delete(push::unsubscribe))
         .route_layer(middleware::from_fn_with_state(app.clone(), auth::require));
     Router::new()
         .route("/api/state", get(auth::state))

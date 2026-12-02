@@ -60,7 +60,14 @@ scripts/tunnel.sh bot.esempio.it   # indirizzo fisso, su un dominio gestito da C
 
 Poi scrivi l'indirizzo in Impostazioni → Indirizzi: serve per collegare gli account e per pubblicare foto.
 
-Sul telefono scegli «Aggiungi a schermata Home» per usarlo come un'app. Per una protezione in più davanti
+Sul telefono scegli «Aggiungi a schermata Home» per usarlo come un'app.
+
+**Notifiche.** In Impostazioni → Notifiche le attivi su ogni dispositivo: arrivano quando una richiesta aspetta la
+tua conferma, anche a OpenBot chiuso. Serve un indirizzo https fisso e, su iPhone e iPad, l'app aggiunta alla
+schermata Home. Gli avvisi passano dai servizi di Google, Apple o Mozilla, ma partono vuoti: il testo lo legge il
+dispositivo dal tuo server.
+
+Per una protezione in più davanti
 alla password puoi attivare [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/),
 lasciando libero il percorso `/media/*`, da cui Instagram scarica le foto.
 

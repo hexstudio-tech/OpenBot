@@ -27,6 +27,8 @@ pub struct App {
     pub refreshing: tokio::sync::Mutex<()>,
     /// Failed logins per address, and when the count restarts.
     pub failures: Mutex<HashMap<String, (u32, Instant)>>,
+    /// Signed identity for each push service, and when it expires.
+    pub push_tokens: Mutex<HashMap<String, (String, i64)>>,
 }
 
 #[derive(Default, Clone)]
@@ -50,6 +52,7 @@ impl App {
             oauth_states: Default::default(),
             refreshing: Default::default(),
             failures: Default::default(),
+            push_tokens: Default::default(),
         }))
     }
 

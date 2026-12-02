@@ -50,6 +50,7 @@ un solo eseguibile, modelli locali, account personali, approvazioni dal telefono
  │ tools/                    web, memoria, Google, Instagram, MCP      │
  │ oauth.rs                  collegamento account e rinnovo dei token  │
  │ scheduler.rs              automazioni                               │
+ │ push.rs                   notifiche ai dispositivi                  │
  │ db.rs                     SQLite, token cifrati                     │
  └─────────────────────────────────────────────────────────────────────┘
 ```
@@ -99,8 +100,7 @@ Limite dichiarato: chi controlla il tuo utente sul computer controlla anche Open
 | Escluso | Motivo | Quando |
 | --- | --- | --- |
 | Facebook, LinkedIn, TikTok, X | Ognuno richiede un'app sviluppatore e una revisione. X è a pagamento | Dopo che Google e Instagram hanno retto l'uso reale |
-| Notifiche push | Richiedono chiavi VAPID e service worker | Prima aggiunta consigliata |
-| Caricare video su YouTube, reel | Servono caricamenti a blocchi di file grandi | Dopo le notifiche |
+| Caricare video su YouTube, reel | Servono caricamenti a blocchi di file grandi | Prossima aggiunta consigliata |
 | Siti, pagamenti, telefono (Foundable) | Sono altri prodotti | Da valutare |
 | Più utenti | Cambia permessi e modello dei dati | Solo se serve |
 | Comandi sul computer, controllo del browser | Alzano molto il rischio: serve una sandbox | Versione dedicata |
@@ -127,4 +127,4 @@ Limite dichiarato: chi controlla il tuo utente sul computer controlla anche Open
 - [x] Interfaccia per telefono e desktop
 - [x] Prove con servizi simulati, con modelli locali veri, nel browser e attraverso Cloudflare
 - [ ] Prova con account Google e Instagram reali
-- [ ] Notifiche push quando serve una conferma
+- [x] Notifiche push quando serve una conferma

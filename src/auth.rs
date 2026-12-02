@@ -30,14 +30,15 @@ fn digest(text: &str) -> String {
     Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn session_cookie(headers: &HeaderMap) -> Option<&str> {
+/// What identifies the device's session in the database.
+pub fn session_hash(headers: &HeaderMap) -> Option<String> {
     let cookies = headers.get_all(header::COOKIE).iter().filter_map(|v| v.to_str().ok());
-    cookies.flat_map(|c| c.split(';')).find_map(|c| c.trim().strip_prefix("openbot="))
+    cookies.flat_map(|c| c.split(';')).find_map(|c| c.trim().strip_prefix("openbot=")).map(digest)
 }
 
 fn logged_in(app: &App, headers: &HeaderMap) -> bool {
-    let Some(token) = session_cookie(headers) else { return false };
-    let found = app.db.row("SELECT 1 FROM sessions WHERE token_hash = ? AND expires_at > ?", (digest(token), now()));
+    let Some(session) = session_hash(headers) else { return false };
+    let found = app.db.row("SELECT 1 FROM sessions WHERE token_hash = ? AND expires_at > ?", (session, now()));
     matches!(found, Ok(Some(_)))
 }
 
@@ -88,6 +89,7 @@ pub fn setup_code(app: &App) -> Result<Option<String>> {
 pub fn reset(app: &App) -> Result<()> {
     app.db.exec("DELETE FROM settings WHERE key IN ('password', 'setup_code')", [])?;
     app.db.exec("DELETE FROM sessions", [])?;
+    app.db.exec("DELETE FROM push_devices", [])?;
     Ok(())
 }
 
@@ -158,8 +160,9 @@ pub async fn login(
 }
 
 pub async fn logout(State(app): State<Shared>, headers: HeaderMap) -> Result<Response, ApiError> {
-    if let Some(token) = session_cookie(&headers) {
-        app.db.exec("DELETE FROM sessions WHERE token_hash = ?", [digest(token)])?;
+    if let Some(session) = session_hash(&headers) {
+        app.db.exec("DELETE FROM push_devices WHERE session = ?", [&session])?;
+        app.db.exec("DELETE FROM sessions WHERE token_hash = ?", [session])?;
     }
     Ok(([(header::SET_COOKIE, "openbot=; Path=/; Max-Age=0")], Json(Value::Null)).into_response())
 }

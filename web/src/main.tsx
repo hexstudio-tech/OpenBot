@@ -7,6 +7,7 @@ import { Automations } from './Automations'
 import { Home, TaskList } from './Home'
 import './index.css'
 import { api, focusMain, type Lists, useConnection, useData, useHash } from './lib'
+import { useNotifications } from './Notifications'
 import { Settings } from './Settings'
 import { Task } from './Task'
 import { Button, Problem } from './ui'
@@ -24,6 +25,7 @@ function Shell() {
   const { data: lists, error } = useData<Lists>('/api/conversations')
   const task = Number(/^\/incarichi\/(\d+)$/.exec(path)?.[1]) || undefined
   const waiting = lists?.pending.length ?? 0
+  useNotifications(lists?.pending.length)
 
   const name = task ? lists?.items.find((i) => i.id === task)?.title : sections.find((s) => s.href === path)?.name
   useEffect(() => {

@@ -2,7 +2,7 @@
 //! the database, so an approval can arrive days and restarts later.
 use crate::{
     app::{App, Run, Shared},
-    history, llm,
+    history, llm, push,
     tools::{self, Kind, Tool},
 };
 use anyhow::{Context, Result, bail};
@@ -13,7 +13,8 @@ const MAX_STEPS: usize = 25;
 
 enum Outcome {
     Done,
-    Waiting,
+    /// True when there is something the owner has not been told about yet.
+    Waiting(bool),
 }
 
 /// Starts a new conversation and returns its id.
@@ -150,9 +151,13 @@ fn spawn(app: &Shared, id: i64) {
             app.runs.lock().unwrap().remove(&id);
             let saved = match result {
                 Ok(Ok(Outcome::Done)) => set_status(&app, id, "idle", None),
-                Ok(Ok(Outcome::Waiting)) => match set_waiting(&app, id) {
+                Ok(Ok(Outcome::Waiting(new))) => match set_waiting(&app, id) {
                     Ok(false) => continue, // the owner answered in the meantime
-                    other => other.map(|_| ()),
+                    other => other.map(|_| {
+                        if new {
+                            tokio::spawn(push::notify(app.clone()));
+                        }
+                    }),
                 },
                 Ok(Err(error)) => set_status(&app, id, "error", Some(&format!("{error:#}"))),
                 Err(panic) => set_status(&app, id, "error", Some(&format!("errore interno: {panic}"))),
@@ -178,6 +183,7 @@ fn set_waiting(app: &App, id: i64) -> Result<bool> {
 
 async fn work(app: &App, id: i64, cancel: &CancellationToken) -> Result<Outcome> {
     let config = app.model()?.context("scegli un modello nelle impostazioni")?;
+    let mut asked = false;
     for _ in 0..MAX_STEPS {
         let tools = enabled(app)?;
         let next = "SELECT * FROM tool_calls WHERE conversation_id = ? AND status IN ('queued', 'approved') ORDER BY id LIMIT 1";
@@ -185,7 +191,7 @@ async fn work(app: &App, id: i64, cancel: &CancellationToken) -> Result<Outcome>
             if cancel.is_cancelled() {
                 break;
             }
-            handle_call(app, id, &tools, &call, config.context).await?;
+            asked |= handle_call(app, id, &tools, &call, config.context).await?;
             app.changed(Some(id));
         }
         if cancel.is_cancelled() {
@@ -193,7 +199,7 @@ async fn work(app: &App, id: i64, cancel: &CancellationToken) -> Result<Outcome>
             return Ok(Outcome::Done);
         }
         if app.db.row("SELECT 1 FROM tool_calls WHERE conversation_id = ? AND status = 'pending'", [id])?.is_some() {
-            return Ok(Outcome::Waiting);
+            return Ok(Outcome::Waiting(asked));
         }
         let last = app.db.row(
             "SELECT role, EXISTS (SELECT 1 FROM tool_calls WHERE message_id = m.id) AS acted
@@ -263,7 +269,8 @@ fn save_reply(app: &App, id: i64, tools: &[Tool], reply: &llm::Reply) -> Result<
     Ok(transaction.commit()?)
 }
 
-async fn handle_call(app: &App, id: i64, tools: &[Tool], call: &Value, context: usize) -> Result<()> {
+/// True when the action now waits for the owner.
+async fn handle_call(app: &App, id: i64, tools: &[Tool], call: &Value, context: usize) -> Result<bool> {
     let call_id = call["id"].as_i64().context("azione senza id")?;
     let name = call["name"].as_str().unwrap_or("");
     let args: Value = serde_json::from_str(call["args"].as_str().unwrap_or("{}"))?;
@@ -272,12 +279,12 @@ async fn handle_call(app: &App, id: i64, tools: &[Tool], call: &Value, context: 
     };
     let Some(tool) = tools.iter().find(|t| t.name == name) else {
         finish("error", "Questo strumento non esiste o è stato disattivato.")?;
-        return Ok(());
+        return Ok(false);
     };
     if call["status"] == "queued" && needs_approval(app, id, tool, tools, &args)? {
         let preview = tools::preview(app, name, &args).await;
         app.db.exec("UPDATE tool_calls SET status = 'pending', preview = ? WHERE id = ?", (preview, call_id))?;
-        return Ok(());
+        return Ok(true);
     }
     app.db.exec("UPDATE tool_calls SET status = 'running' WHERE id = ?", [call_id])?;
     app.changed(Some(id));
@@ -286,7 +293,7 @@ async fn handle_call(app: &App, id: i64, tools: &[Tool], call: &Value, context: 
         Ok(text) => finish("done", &tools::clip(&text, (context * 3 / 5).clamp(2000, 24_000)))?,
         Err(error) => finish("error", &format!("{error:#}"))?,
     };
-    Ok(())
+    Ok(false)
 }
 
 fn enabled(app: &App) -> Result<Vec<Tool>> {

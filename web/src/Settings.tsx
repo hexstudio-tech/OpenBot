@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, useAction, useData } from './lib'
+import { NotificationsPanel } from './Notifications'
 import { Button, Field, input, More, Page, Panel, Problem } from './ui'
 
 type Model = { kind: string; url: string; model: string; context: number }
@@ -108,6 +109,7 @@ export function Settings() {
       {data && (
         <>
           <ModelPanel current={data.model} reload={reload} />
+          <NotificationsPanel />
           <AddressPanel data={data} />
           <Panel title="Memoria">
             {data.memories.length === 0 && <p>OpenBot non ha ancora memorizzato niente. In un incarico puoi scrivere «ricorda che…».</p>}

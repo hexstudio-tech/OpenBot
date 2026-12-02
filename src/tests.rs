@@ -85,6 +85,7 @@ async fn fake(State(fake): State<Arc<Fake>>, method: Method, uri: Uri, body: Byt
                     .into_response();
             }
         },
+        "/push/vecchio" => return StatusCode::GONE.into_response(),
         _ => json!({ "id": "ok" }),
     };
     Json(reply).into_response()
@@ -411,4 +412,60 @@ async fn errors_resume_and_ollama() {
     let c = b.until(id, "idle").await;
     assert_eq!(c["messages"][1]["content"], "Ciao");
     assert!(b.fake.bodies("POST /api/chat")[0].contains("\"num_ctx\":8192"));
+}
+
+#[tokio::test]
+async fn devices_are_told_once_when_the_owner_is_needed() {
+    let b = Bench::new().await;
+    let key = b.ok(Method::GET, "/api/push", Value::Null).await["key"].as_str().unwrap().to_string();
+    assert_eq!(b.call(Method::PUT, "/api/push", json!({ "endpoint": "http://192.168.1.1/" })).await.0, 400);
+    for name in ["telefono", "vecchio"] {
+        b.ok(Method::PUT, "/api/push", json!({ "endpoint": format!("https://push.example/{name}") })).await;
+    }
+    // real services are https only: from here on the fake one takes their place
+    let to_fake = "UPDATE push_devices SET endpoint = replace(endpoint, 'https://push.example', ?)";
+    b.app.db.exec(to_fake, [format!("{}/push", b.fake_url)]).unwrap();
+
+    let plan = |title: &str| {
+        let args = json!({ "title": title, "prompt": "x", "cron": "0 8 * * *" }).to_string();
+        json!({ "id": title, "function": { "name": "create_automation", "arguments": args } })
+    };
+    let (mut one, mut two) = (plan("Uno"), plan("Due"));
+    (one["index"], two["index"]) = (json!(0), json!(1));
+    b.ok(Method::PUT, "/api/tools/create_automation", json!({ "policy": "ask" })).await;
+    b.script([json!({ "content": "", "tool_calls": [one, two] }), say("Fatto.")]);
+    let id = b.ask("Crea due automazioni").await;
+    let c = b.until(id, "waiting").await;
+    let sent = || b.fake.bodies("POST /push/");
+    for _ in 0..100 {
+        if sent().len() == 2 && b.app.db.rows("SELECT 1 FROM push_devices", []).unwrap().len() == 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(sent(), ["", ""], "una notifica vuota per dispositivo, anche con due richieste");
+    let left = b.app.db.rows("SELECT endpoint FROM push_devices", []).unwrap();
+    assert!(left.len() == 1 && left[0]["endpoint"].as_str().unwrap().ends_with("telefono"), "{left:?}");
+
+    // the signature must be valid for the key the browser knows
+    let tokens = b.app.push_tokens.lock().unwrap().clone();
+    let (header, _) = &tokens[&b.fake_url];
+    let (token, public) = header.strip_prefix("vapid t=").unwrap().split_once(", k=").unwrap();
+    assert_eq!(public, key);
+    let (signed, signature) = token.rsplit_once('.').unwrap();
+    let raw = |text: &str| base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(text).unwrap();
+    use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
+    UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, raw(public)).verify(signed.as_bytes(), &raw(signature)).unwrap();
+    let claims: Value = serde_json::from_slice(&raw(signed.split_once('.').unwrap().1)).unwrap();
+    assert_eq!(claims["aud"], b.fake_url);
+
+    // answering the first leaves the second waiting, which is not news
+    b.ok(Method::POST, &format!("/api/calls/{}", calls(&c)[0]["id"]), json!({ "approve": true })).await;
+    let c = b.until(id, "waiting").await;
+    b.ok(Method::POST, &format!("/api/calls/{}", calls(&c)[1]["id"]), json!({ "approve": true })).await;
+    b.until(id, "idle").await;
+    assert_eq!(sent().len(), 2);
+
+    b.ok(Method::POST, "/api/logout", json!({})).await;
+    assert!(b.app.db.rows("SELECT 1 FROM push_devices", []).unwrap().is_empty());
 }

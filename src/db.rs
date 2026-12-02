@@ -19,6 +19,8 @@ PRAGMA foreign_keys = ON;
 PRAGMA busy_timeout = 5000;
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
+-- kept when the session expires: the notice then asks to log in
+CREATE TABLE IF NOT EXISTS push_devices (endpoint TEXT PRIMARY KEY, session TEXT);
 CREATE TABLE IF NOT EXISTS automations (
   id INTEGER PRIMARY KEY, title TEXT NOT NULL, prompt TEXT NOT NULL, cron TEXT NOT NULL,
   enabled INTEGER NOT NULL DEFAULT 1, next_run INTEGER, last_run INTEGER);

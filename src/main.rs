@@ -6,6 +6,7 @@ mod db;
 mod history;
 mod llm;
 mod oauth;
+mod push;
 mod scheduler;
 mod serve;
 #[cfg(test)]
