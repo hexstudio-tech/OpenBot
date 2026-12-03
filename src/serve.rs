@@ -21,7 +21,7 @@ use tokio::sync::broadcast::error::RecvError;
 pub async fn security_headers(mut response: Response) -> Response {
     let headers = response.headers_mut();
     // images only from here: an external image in an answer could carry data out in its address
-    let policy = "default-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; \
+    let policy = "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; \
                   form-action 'self'; frame-ancestors 'none'";
     headers.insert("content-security-policy", HeaderValue::from_static(policy));
     headers.insert("x-rustdot", HeaderValue::from_static("1")); // lets a second start recognise the first

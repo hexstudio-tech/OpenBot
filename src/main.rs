@@ -27,6 +27,7 @@ mod system;
 mod tests;
 mod tools;
 mod tunnel;
+mod voice;
 
 use anyhow::{Context, Result, bail};
 use std::{

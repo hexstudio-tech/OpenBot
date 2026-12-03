@@ -79,3 +79,63 @@ async fn skills_are_the_owners_to_change() {
     b.ok(Method::DELETE, "/api/skills/Ricerca%20approfondita", Value::Null).await;
     assert_eq!(b.call(Method::PUT, "/api/skills", json!({ "name": "x", "words": "", "text": "" })).await.0, 400);
 }
+
+/// The real programs are played by scripts: what they say and hear is not tried here.
+#[cfg(unix)]
+#[tokio::test]
+async fn voice_becomes_text_and_text_becomes_voice() {
+    let b = Bench::new().await;
+    let wav = b"RIFF\0\0\0\0WAVEfmt ".to_vec();
+    let listen = async |body: Vec<u8>| {
+        let response = b.http.post(format!("{}/api/voice/listen", b.url)).body(body).send().await.unwrap();
+        (response.status(), response.json::<Value>().await.unwrap())
+    };
+    assert!(listen(wav.clone()).await.1["error"].as_str().unwrap().contains("non è installata"));
+
+    let voice = b.dir.join("voice");
+    let script = |name: &str, text: &str| {
+        let path = voice.join("program/pacchetto/bin").join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, format!("#!/bin/sh\n{text}\n")).unwrap();
+        std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    };
+    script("sherpa-onnx-offline", "for f; do :; done; test -f \"$f\" && echo '{\"text\": \" Ciao Marta\"}'");
+    script(
+        "sherpa-onnx-offline-tts",
+        "for a; do case $a in --output-filename=*) out=${a#*=};; esac; done; echo \"$a\" > \"$out\"",
+    );
+    for (part, files) in [
+        ("program", vec![]),
+        ("listen", vec!["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"]),
+        (
+            "speak",
+            vec![
+                "duration_predictor.int8.onnx",
+                "text_encoder.int8.onnx",
+                "vector_estimator.int8.onnx",
+                "vocoder.int8.onnx",
+                "tts.json",
+                "unicode_indexer.bin",
+                "voice.bin",
+            ],
+        ),
+    ] {
+        std::fs::create_dir_all(voice.join(part)).unwrap();
+        for file in files.iter().chain(&["ready"]) {
+            std::fs::write(voice.join(part).join(file), "").unwrap();
+        }
+    }
+    let ready = b.ok(Method::GET, "/api/voice", Value::Null).await;
+    assert_eq!((&ready["listen"], &ready["speak"]), (&json!(true), &json!(true)));
+    assert_eq!(listen(wav).await, (StatusCode::OK, json!({ "text": "Ciao Marta" })));
+    assert_eq!(listen(b"altro".to_vec()).await.0, 400);
+
+    let speech = |text: &str, speed: f32| json!({ "text": text, "voice": 3, "speed": speed, "lang": "it" });
+    let request = b.http.post(format!("{}/api/voice/speak", b.url)).json(&speech("--help mi serve", 1.0));
+    let audio = request.send().await.unwrap();
+    assert_eq!(audio.headers()["content-type"], "audio/wav");
+    assert_eq!(audio.text().await.unwrap().trim(), "help mi serve", "un testo non diventa un'opzione");
+    assert_eq!(b.call(Method::POST, "/api/voice/speak", speech("ciao", 9.0)).await.0, 400);
+    let left = std::fs::read_dir(&voice).unwrap().flatten().filter(|f| f.path().is_file()).count();
+    assert_eq!(left, 0, "le registrazioni non restano sul disco");
+}

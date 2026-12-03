@@ -2,7 +2,7 @@ use crate::{
     actions, agent,
     app::{App, Shared},
     auth, chatgpt, download, engine, hardware, library, oauth, push, scheduler, serve, services, settings, skills,
-    tools, tunnel,
+    tools, tunnel, voice,
 };
 use axum::{
     Json, Router,
@@ -81,6 +81,10 @@ pub fn router(app: Shared) -> Router {
         .route("/api/engine", get(engine::read))
         .route("/api/engine/model", delete(engine::delete_model))
         .route("/api/engine/{id}", post(engine::install).delete(engine::remove))
+        .route("/api/voice", get(voice::read).delete(voice::remove))
+        .route("/api/voice/{part}", put(voice::install))
+        .route("/api/voice/listen", post(voice::listen))
+        .route("/api/voice/speak", post(voice::speak))
         .route("/api/memories/{id}", delete(settings::delete_memory))
         .route("/api/push", get(push::key).put(push::subscribe).delete(push::unsubscribe))
         .route("/api/prefs", get(settings::prefs).put(settings::save_prefs))

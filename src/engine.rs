@@ -155,7 +155,7 @@ fn folder(app: &App, engine: &str) -> PathBuf {
     app.dir.join("engines").join(engine)
 }
 
-fn find_in(folder: &std::path::Path, file: &str) -> Option<PathBuf> {
+pub fn find_in(folder: &std::path::Path, file: &str) -> Option<PathBuf> {
     let entries: Vec<_> = fs::read_dir(folder).ok()?.flatten().map(|e| e.path()).collect();
     let here = entries.iter().find(|p| p.is_file() && p.file_name().is_some_and(|n| n == file));
     here.cloned().or_else(|| entries.iter().filter(|p| p.is_dir()).find_map(|p| find_in(p, file)))
