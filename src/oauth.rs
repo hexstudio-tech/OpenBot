@@ -20,6 +20,9 @@ pub struct Endpoints {
     pub instagram: String,
     pub figma: String,
     pub github: String,
+    pub openai_auth: String,
+    /// Replaces the address of every model service, when not empty.
+    pub models: String,
 }
 
 impl Default for Endpoints {
@@ -37,6 +40,8 @@ impl Default for Endpoints {
             instagram: "https://graph.instagram.com/v27.0".into(),
             figma: "https://api.figma.com".into(),
             github: "https://api.github.com".into(),
+            openai_auth: "https://auth.openai.com".into(),
+            models: String::new(),
         }
     }
 }
@@ -180,7 +185,9 @@ async fn fresh_token(app: &App, provider: &str, id: i64) -> Result<String> {
     // one refresh at a time; the row is read after the wait so a second caller sees the new token
     let _guard = app.refreshing.lock().await;
     let row = app.db.row("SELECT * FROM accounts WHERE id = ?", [id])?.context("account scollegato")?;
-    let tokens: Value = serde_json::from_str(&app.db.decrypt(row["tokens"].as_str().unwrap_or(""))?)?;
+    let tokens = app.db.decrypt(row["tokens"].as_str().unwrap_or(""));
+    let tokens = tokens.context("l'accesso salvato non si legge più: scollega l'account e collegalo di nuovo")?;
+    let tokens: Value = serde_json::from_str(&tokens)?;
     let access = tokens["access"].as_str().unwrap_or("").to_string();
     let left = row["expires_at"].as_i64().unwrap_or(0) - now();
 

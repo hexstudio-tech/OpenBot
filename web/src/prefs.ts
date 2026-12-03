@@ -45,7 +45,7 @@ export const widths = { narrow: ['Stretta', '34rem'], normal: ['Media', '42rem']
 export const densities = { compact: ['Compatta', 0.215], normal: ['Comoda', 0.25], airy: ['Ampia', 0.29] } as const
 
 export type SectionId = 'incarichi' | 'automazioni' | 'account' | 'impostazioni'
-export type BlockId = 'new' | 'shortcuts' | 'recent' | 'next'
+export type BlockId = 'new' | 'actions' | 'shortcuts' | 'recent' | 'next'
 export type Placed<T> = { id: T; on: boolean }
 
 export type Prefs = {
@@ -83,7 +83,7 @@ export const defaults: Prefs = {
   font: 'atkinson', size: 16, density: 'normal', radius: 6, width: 'normal', motion: 'auto', wallpaper: '', veil: 90,
   nav: 'left', navPhone: 'bottom', navIcons: false, sideWidth: 17, recent: true,
   sections: [{ id: 'incarichi', on: true }, { id: 'automazioni', on: true }, { id: 'account', on: true }, { id: 'impostazioni', on: true }],
-  home: [{ id: 'new', on: true }, { id: 'shortcuts', on: true }, { id: 'next', on: false }, { id: 'recent', on: true }],
+  home: [{ id: 'new', on: true }, { id: 'actions', on: true }, { id: 'shortcuts', on: true }, { id: 'next', on: false }, { id: 'recent', on: true }],
   shortcuts: [], enter: 'auto', css: '',
 }
 

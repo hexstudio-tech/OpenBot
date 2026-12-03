@@ -1,6 +1,6 @@
 use super::{
     Kind, Tool, check_id, clip, id,
-    mail::{compose, walk_parts},
+    mail::{compose, tidy, walk_parts},
     text, tool,
     web::html_to_text,
 };
@@ -206,7 +206,7 @@ pub async fn call(app: &App, name: &str, args: &Value) -> Result<String> {
             walk_parts(&m["payload"], &mut plain, &mut html, &mut files);
             let body = if plain.trim().is_empty() { html_to_text(html.as_bytes()) } else { plain };
             let files = if files.is_empty() { String::new() } else { format!("\nAllegati: {}", files.join(", ")) };
-            Ok(format!("{}\nA: {}{files}\n\n{}", summary(&m), header(&m, "To"), body.trim()))
+            Ok(format!("{}\nA: {}{files}\n\n{}", summary(&m), header(&m, "To"), tidy(&body)))
         }
         "gmail_send" => {
             let (original, thread) = match args["reply_to_id"].as_str().filter(|i| !i.is_empty()) {

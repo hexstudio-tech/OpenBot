@@ -1,4 +1,4 @@
-//! The public address. OpenBot runs Cloudflare's `cloudflared` itself and keeps it alive. Its login
+//! The public address, through Cloudflare or Tailscale. OpenBot runs Cloudflare's `cloudflared` itself and keeps it alive. Its login
 //! lives in OpenBot's folder, so other tunnels of the same person are never touched.
 use crate::{
     api::{ApiError, ApiResult},
@@ -23,6 +23,8 @@ use tokio::{
     task::AbortHandle,
 };
 
+mod tailscale;
+
 #[derive(Default)]
 pub struct Tunnel {
     status: Mutex<Status>,
@@ -36,7 +38,7 @@ struct Status {
     online: bool,
     /// The last problem, until the tunnel is online again.
     error: String,
-    /// Cloudflare's page where the owner is expected.
+    /// Cloudflare's or Tailscale's page where the owner is expected.
     login_url: String,
 }
 
@@ -152,20 +154,21 @@ fn tunnel_id(app: &App) -> Result<String> {
 pub fn start(app: &Shared) -> Result<()> {
     let mode = app.db.setting("tunnel")?.unwrap_or_default();
     *app.tunnel.status.lock().unwrap() = Status::default();
-    let task = matches!(mode.as_str(), "quick" | "fixed").then(|| {
+    let task = matches!(mode.as_str(), "quick" | "fixed" | "tailscale").then(|| {
         let app = app.clone();
-        tokio::spawn(async move { keep_alive(&app, mode == "fixed").await }).abort_handle()
+        tokio::spawn(async move { keep_alive(&app, &mode).await }).abort_handle()
     });
     replace(&app.tunnel.running, task);
     app.changed(None);
     Ok(())
 }
 
-async fn keep_alive(app: &App, fixed: bool) {
+async fn keep_alive(app: &App, mode: &str) {
     let mut wait = 2;
     loop {
         let started = Instant::now();
-        let error = run(app, fixed).await.err().map(|e| format!("{e:#}")).unwrap_or_default();
+        let result = if mode == "tailscale" { tailscale::run(app).await } else { run(app, mode == "fixed").await };
+        let error = result.err().map(|e| format!("{e:#}")).unwrap_or_default();
         eprintln!("tunnel chiuso: {error}");
         update(app, |s| (s.online, s.error) = (false, error));
         if started.elapsed() > Duration::from_secs(120) {
@@ -225,6 +228,7 @@ pub async fn state(State(app): State<Shared>) -> ApiResult {
     state["mode"] = json!(app.db.setting("tunnel")?.unwrap_or("off".into()));
     state["logged_in"] = json!(certificate(&app).exists());
     state["url"] = json!(app.public_url()?);
+    state["tailscale"] = json!({ "available": tailscale::available(), "known": tailscale::folder(&app).exists() });
     Ok(Json(state))
 }
 
@@ -253,6 +257,17 @@ pub async fn logout(State(app): State<Shared>) -> ApiResult {
     Ok(Json(Value::Null))
 }
 
+/// Forgets the Tailscale account of OpenBot's own copy.
+pub async fn forget_tailscale(State(app): State<Shared>) -> ApiResult {
+    if app.db.setting("tunnel")?.as_deref() == Some("tailscale") {
+        app.db.set_setting("tunnel", "off")?;
+        start(&app)?;
+    }
+    tailscale::forget(&app).await?;
+    app.changed(None);
+    Ok(Json(Value::Null))
+}
+
 #[derive(Deserialize)]
 pub struct Choice {
     mode: String,
@@ -267,9 +282,17 @@ pub async fn choose(State(app): State<Shared>, Json(choice): Json<Choice>) -> Ap
             app.db.set_setting("public_url", &format!("https://{host}"))?;
         }
         "off" | "quick" => {}
+        "tailscale" if !tailscale::available() => {
+            return Err(ApiError::bad("Installa prima Tailscale su questo computer"));
+        }
+        "tailscale" => {}
         _ => return Err(ApiError::bad("Scelta sconosciuta")),
     }
+    let before = app.db.setting("tunnel")?.unwrap_or_default();
     app.db.set_setting("tunnel", &choice.mode)?;
     start(&app)?;
+    if before == "tailscale" && choice.mode != "tailscale" {
+        tailscale::close(&app).await?;
+    }
     Ok(Json(Value::Null))
 }

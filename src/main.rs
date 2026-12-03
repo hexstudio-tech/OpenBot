@@ -1,14 +1,17 @@
 // on Windows a double click must not open a black window; the interface is in the browser
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod actions;
 mod agent;
 mod api;
 mod app;
 mod auth;
+mod chatgpt;
 mod db;
 mod history;
 mod llm;
 mod oauth;
+mod power;
 mod push;
 mod scheduler;
 mod serve;
@@ -30,7 +33,7 @@ use std::{
 };
 use tokio::net::TcpListener;
 
-const HELP: &str = "OpenBot: agente IA personale per modelli locali
+const HELP: &str = "OpenBot: agente IA personale sul tuo computer
 
   openbot                  avvia il server e apre l'interfaccia nel browser
   openbot --background     avvia il server senza aprire il browser
@@ -107,6 +110,11 @@ async fn start() -> Result<ExitCode> {
     println!("OpenBot è attivo su http://{addr}");
     tokio::spawn(scheduler::run(app.clone()));
     tunnel::start(&app)?;
+    if app.db.setting("awake")?.as_deref() == Some("1")
+        && let Err(error) = power::keep_awake(&app, true).await
+    {
+        eprintln!("sospensione: {error:#}");
+    }
 
     let mut ending = app.ending.subscribe();
     let server = tokio::spawn({

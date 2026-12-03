@@ -183,7 +183,7 @@ async fn check_password(app: &App, headers: &HeaderMap, password: String) -> Res
     if !valid.await? {
         return Err(ApiError(StatusCode::FORBIDDEN, "Password errata".into()));
     }
-    app.failures.lock().unwrap().remove(&address(headers));
+    app.failures.lock().unwrap().remove(&address(app, headers));
     Ok(())
 }
 
@@ -205,15 +205,18 @@ fn open_session(app: &App, headers: &HeaderMap) -> Result<Response, ApiError> {
     Ok(([(header::SET_COOKIE, cookie)], Json(Value::Null)).into_response())
 }
 
-/// Cloudflare writes the visitor's address; without it the request comes from this machine.
-fn address(headers: &HeaderMap) -> String {
-    headers.get("cf-connecting-ip").and_then(|v| v.to_str().ok()).unwrap_or("local").to_string()
+/// Who runs the tunnel writes the visitor's address, over anything the visitor wrote there. Without it the
+/// request comes from this machine.
+fn address(app: &App, headers: &HeaderMap) -> String {
+    let tailscale = app.db.setting("tunnel").is_ok_and(|mode| mode.as_deref() == Some("tailscale"));
+    let header = if tailscale { "x-forwarded-for" } else { "cf-connecting-ip" };
+    headers.get(header).and_then(|v| v.to_str().ok()).unwrap_or("local").to_string()
 }
 
 fn check_attempts(app: &App, headers: &HeaderMap) -> Result<(), ApiError> {
     let mut failures = app.failures.lock().unwrap();
     failures.retain(|_, (_, since)| since.elapsed() < LOCKOUT);
-    match failures.get(&address(headers)) {
+    match failures.get(&address(app, headers)) {
         Some((count, _)) if *count >= MAX_FAILURES => {
             Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "Troppi tentativi: riprova tra 15 minuti".into()))
         }
@@ -222,5 +225,5 @@ fn check_attempts(app: &App, headers: &HeaderMap) -> Result<(), ApiError> {
 }
 
 fn record_failure(app: &App, headers: &HeaderMap) {
-    app.failures.lock().unwrap().entry(address(headers)).or_insert((0, Instant::now())).0 += 1;
+    app.failures.lock().unwrap().entry(address(app, headers)).or_insert((0, Instant::now())).0 += 1;
 }

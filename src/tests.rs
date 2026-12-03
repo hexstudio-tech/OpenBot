@@ -20,7 +20,9 @@ use std::{
     time::Duration,
 };
 
+mod away;
 mod connections;
+mod models;
 
 #[derive(Default)]
 struct Fake {
@@ -28,6 +30,8 @@ struct Fake {
     script: Mutex<VecDeque<Value>>,
     /// Everything received: "METHOD /path?query" and body.
     log: Mutex<Vec<(String, String)>>,
+    /// An inbox without new messages.
+    empty: std::sync::atomic::AtomicBool,
 }
 
 impl Fake {
@@ -65,6 +69,7 @@ async fn fake(State(fake): State<Arc<Fake>>, method: Method, uri: Uri, body: Byt
         }
         "/token" => json!({ "access_token": "nuovo", "refresh_token": "r", "expires_in": 3600 }),
         "/userinfo" => json!({ "sub": "1", "email": "io@x.it" }),
+        "/gmail/messages" if fake.empty.load(std::sync::atomic::Ordering::Relaxed) => json!({}),
         "/gmail/messages" => json!({ "messages": [{ "id": "m1" }] }),
         "/gmail/messages/m1" => mail("m1"),
         "/ig/me" => json!({ "user_id": 77, "username": "bottega" }),
@@ -133,6 +138,8 @@ fn open(dir: &std::path::Path, fake: &str) -> Shared {
             instagram_oauth: at("/igo"),
             instagram: at("/ig"),
             figma: at("/figma"),
+            openai_auth: at("/openai"),
+            models: at("/models"),
             ..Default::default()
         },
     )

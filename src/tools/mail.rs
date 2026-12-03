@@ -22,6 +22,37 @@ pub fn walk_parts(part: &Value, plain: &mut String, html: &mut String, files: &m
     }
 }
 
+/// The text of an email without what nobody reads: earlier messages quoted below, addresses made to follow
+/// who clicks, empty lines.
+pub fn tidy(body: &str) -> String {
+    let own = body.lines().filter(|line| !line.trim_start().starts_with('>'));
+    let mut out = String::new();
+    let mut empty = 0;
+    for line in own {
+        empty = if line.trim().is_empty() { empty + 1 } else { 0 };
+        if empty > 1 {
+            continue;
+        }
+        for (i, word) in line.split(' ').enumerate() {
+            out += if i > 0 { " " } else { "" };
+            match word.find("http").filter(|_| word.len() > LONG) {
+                Some(start) => {
+                    let host = word[start..].splitn(4, '/').take(3).collect::<Vec<_>>().join("/");
+                    out += &format!("{}{host}/… (link lungo)", &word[..start]);
+                }
+                None => out += word,
+            }
+        }
+        out += "\n";
+    }
+    let out = out.trim();
+    // a message made only of quotes is better than nothing
+    if out.is_empty() { body.trim().to_string() } else { out.to_string() }
+}
+
+/// Characters of an address beyond which it only serves to follow who clicks.
+const LONG: usize = 250;
+
 pub fn compose(to: &str, cc: &str, subject: &str, body: &str, reply: Option<&(String, String)>) -> Result<String> {
     // a line break would let the text add headers of its own, such as a hidden Bcc
     if [to, cc, subject].iter().any(|v| v.contains(['\r', '\n'])) {
@@ -80,6 +111,19 @@ mod tests {
         assert_eq!(STANDARD.decode(body.replace("\r\n", "")).unwrap(), "Città\r\nok".as_bytes());
         assert!(compose("a@b.it\r\nBcc: spia@x.it", "", "x", "y", None).is_err());
         assert!(compose("a@b.it", "", "x\nBcc: spia@x.it", "y", None).is_err());
+    }
+
+    #[test]
+    fn noise_is_removed() {
+        let long = format!("Offerta (https://click.example.com/{})", "x".repeat(300));
+        let body =
+            format!("Ciao\n\n\n\nVa bene https://x.it/a\n{long}\n\nIl 3 marzo Marta ha scritto:\n> vecchio\n> testo");
+        let out = tidy(&body);
+        assert_eq!(
+            out,
+            "Ciao\n\nVa bene https://x.it/a\nOfferta (https://click.example.com/… (link lungo)\n\nIl 3 marzo Marta ha scritto:"
+        );
+        assert_eq!(tidy("> solo questo"), "> solo questo");
     }
 
     #[test]

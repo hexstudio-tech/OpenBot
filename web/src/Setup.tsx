@@ -4,14 +4,15 @@ import { useData } from './lib'
 import { usePrefs } from './prefs'
 import { NotificationsPanel } from './Notifications'
 import { ServicePanel } from './Services'
-import { type Data, ModelPanel } from './Settings'
-import { AutostartPanel } from './System'
+import { ModelPanel } from './Model'
+import type { Data } from './Settings'
+import { AwakePanel, AutostartPanel } from './System'
 import { TunnelPanel } from './Tunnel'
 import { buttonLink, Copy, Page, Panel, Problem } from './ui'
 
 const steps = [
   ['Indirizzo', 'Per usare OpenBot dal telefono e da qualsiasi posto.'],
-  ['Modello', 'Il programma che legge le tue richieste. Gira su questo computer, o su un altro che scegli tu.'],
+  ['Modello', 'Il programma che legge le tue richieste. Può girare su questo computer oppure usare un tuo abbonamento o una chiave API.'],
   ['Account', 'Collega solo quello che ti serve. Puoi farlo anche più avanti, dalla pagina Account.'],
   ['Dispositivi', 'Ultimo passo: entra dagli altri dispositivi.'],
 ] as const
@@ -64,6 +65,7 @@ export function Setup({ step }: { step: number }) {
           </Panel>
           <NotificationsPanel />
           <AutostartPanel />
+          <AwakePanel />
         </>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">

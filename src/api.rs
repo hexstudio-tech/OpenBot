@@ -1,7 +1,7 @@
 use crate::{
-    agent,
+    actions, agent,
     app::{App, Shared},
-    auth, oauth, push, scheduler, serve, services, settings, tools, tunnel,
+    auth, chatgpt, oauth, push, scheduler, serve, services, settings, tools, tunnel,
 };
 use axum::{
     Json, Router,
@@ -47,6 +47,9 @@ pub fn router(app: Shared) -> Router {
         .route("/api/conversations/{id}/messages", post(new_message))
         .route("/api/conversations/{id}/stop", post(stop))
         .route("/api/conversations/{id}/resume", post(resume))
+        .route("/api/conversations/{id}/press", post(actions::press))
+        .route("/api/actions", get(actions::list))
+        .route("/api/actions/{id}", post(actions::run))
         .route("/api/calls/{id}", post(decide))
         .route("/api/photos", post(serve::upload))
         .route("/api/files", post(services::upload))
@@ -64,6 +67,10 @@ pub fn router(app: Shared) -> Router {
         .route("/api/settings", get(settings::read).put(settings::save))
         .route("/api/model", put(settings::save_model))
         .route("/api/models", post(settings::models))
+        .route("/api/cloud", get(settings::cloud))
+        .route("/api/cloud/{id}", get(settings::cloud_models).put(settings::cloud_key).delete(settings::cloud_remove))
+        .route("/api/chatgpt/login", post(chatgpt::login).put(chatgpt::paste))
+        .route("/api/usage", get(settings::usage))
         .route("/api/models/pull", get(settings::pull_state).post(settings::pull))
         .route("/api/memories/{id}", delete(settings::delete_memory))
         .route("/api/push", get(push::key).put(push::subscribe).delete(push::unsubscribe))
@@ -71,7 +78,8 @@ pub fn router(app: Shared) -> Router {
         .route("/api/password", put(auth::change_password))
         .route("/api/tunnel", get(tunnel::state).put(tunnel::choose))
         .route("/api/tunnel/login", post(tunnel::login).delete(tunnel::logout))
-        .route("/api/system", get(settings::system).put(settings::set_autostart))
+        .route("/api/tunnel/tailscale", delete(tunnel::forget_tailscale))
+        .route("/api/system", get(settings::system).put(settings::set_system))
         .route("/api/system/update", get(settings::check_update).post(settings::update))
         .route("/api/system/quit", post(settings::quit))
         .route_layer(middleware::from_fn_with_state(app.clone(), auth::require));
@@ -80,6 +88,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/setup", post(auth::setup))
         .route("/api/login", post(auth::login))
         .route("/oauth/{provider}/callback", get(oauth_callback))
+        .route("/auth/callback", get(chatgpt::callback))
         .route("/media/{name}", get(serve::media))
         .route("/figma/{key}", get(services::designs))
         .merge(private)
@@ -113,13 +122,19 @@ async fn conversations(State(app): State<Shared>) -> ApiResult {
 }
 
 async fn conversation(State(app): State<Shared>, Path(id): Path<i64>) -> ApiResult {
-    let row = app.db.row("SELECT * FROM conversations WHERE id = ?", [id])?;
+    let row = "SELECT id, title, status, error, automation_id, created_at, updated_at FROM conversations WHERE id = ?";
+    let row = app.db.row(row, [id])?;
     let mut row = row.ok_or(ApiError(StatusCode::NOT_FOUND, "Questo incarico non esiste più".into()))?;
     // read before the messages: an answer saved in between shows twice for an instant, never zero times
-    row["live"] = json!(app.runs.lock().unwrap().get(&id).map(|r| r.live.clone()).unwrap_or_default());
+    let run = app.runs.lock().unwrap().get(&id).cloned().unwrap_or_default();
+    (row["live"], row["note"]) = (json!(run.live), json!(run.note));
     let calls = app.db.rows("SELECT * FROM tool_calls WHERE conversation_id = ? ORDER BY id", [id])?;
     let calls: Vec<_> = calls.into_iter().map(|c| with_json(c, &["args"])).collect();
-    let messages = app.db.rows("SELECT * FROM messages WHERE conversation_id = ? ORDER BY id", [id])?;
+    let messages = app.db.rows(
+        "SELECT id, role, content, attachments, created_at, direct, model, input, output, cached
+         FROM messages WHERE conversation_id = ? ORDER BY id",
+        [id],
+    )?;
     let messages = messages.into_iter().map(|m| {
         let mut m = with_json(m, &["attachments"]);
         m["calls"] = calls.iter().filter(|c| c["message_id"] == m["id"]).cloned().collect();
@@ -216,32 +231,38 @@ struct Automation {
     prompt: String,
     cron: String,
     enabled: bool,
+    /// Read this first, without a model. Then instructions are optional.
+    #[serde(default)]
+    action: String,
 }
 
 impl Automation {
-    fn check(&self) -> Result<i64, ApiError> {
-        if self.title.trim().is_empty() || self.prompt.trim().is_empty() {
+    fn check(&self, app: &App) -> Result<i64, ApiError> {
+        if self.title.trim().is_empty() || (self.prompt.trim().is_empty() && self.action.is_empty()) {
             return Err(ApiError::bad("Servono un titolo e le istruzioni"));
+        }
+        if !self.action.is_empty() && !actions::exists(app, &self.action)? {
+            return Err(ApiError::bad("Questa azione non è disponibile: collega prima l'account"));
         }
         Ok(scheduler::next_run(&self.cron)?)
     }
 }
 
 async fn new_automation(State(app): State<Shared>, Json(a): Json<Automation>) -> ApiResult {
-    let next = a.check()?;
+    let next = a.check(&app)?;
     app.db.exec(
-        "INSERT INTO automations (title, prompt, cron, enabled, next_run) VALUES (?, ?, ?, ?, ?)",
-        (a.title, a.prompt, a.cron, a.enabled, next),
+        "INSERT INTO automations (title, prompt, cron, enabled, next_run, action) VALUES (?, ?, ?, ?, ?, ?)",
+        (a.title, a.prompt.trim(), a.cron, a.enabled, next, a.action),
     )?;
     app.changed(None);
     OK
 }
 
 async fn edit_automation(State(app): State<Shared>, Path(id): Path<i64>, Json(a): Json<Automation>) -> ApiResult {
-    let next = a.check()?;
+    let next = a.check(&app)?;
     app.db.exec(
-        "UPDATE automations SET title = ?, prompt = ?, cron = ?, enabled = ?, next_run = ? WHERE id = ?",
-        (a.title, a.prompt, a.cron, a.enabled, next, id),
+        "UPDATE automations SET title = ?, prompt = ?, cron = ?, enabled = ?, next_run = ?, action = ? WHERE id = ?",
+        (a.title, a.prompt.trim(), a.cron, a.enabled, next, a.action, id),
     )?;
     app.changed(None);
     OK

@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { api, useAction, useData } from './lib'
 import { usePrefs } from './prefs'
-import { Button, Field, input, Panel, Problem, Toggle } from './ui'
+import { Button, Field, input, More, Panel, Problem, Toggle } from './ui'
 
-type Data = { version: string; autostart: boolean; data: string }
+type Data = { version: string; autostart: boolean; awake: boolean; data: string }
 
 export function AutostartPanel() {
   const { data, error, reload } = useData<Data>('/api/system', () => false)
@@ -20,6 +20,36 @@ export function AutostartPanel() {
         />
       )}
       <Problem>{error || problem}</Problem>
+    </Panel>
+  )
+}
+
+export function AwakePanel() {
+  const { data, error, reload } = useData<Data>('/api/system', () => false)
+  const { busy, error: problem, run } = useAction()
+  return (
+    <Panel title="Sospensione">
+      {data && (
+        <Toggle
+          label="Non far dormire il computer"
+          hint="Finché OpenBot è acceso il computer non va in sospensione, così risponde sempre. Lo schermo si spegne come prima. Su un portatile lascia aperto il coperchio."
+          checked={data.awake}
+          disabled={busy}
+          onChange={(awake) => run(async () => { await api('PUT', '/api/system', { awake }).finally(reload) })}
+        />
+      )}
+      <Problem>{error || problem}</Problem>
+      <More title="Preferisci che dorma e si svegli da solo?">
+        <div className="space-y-2">
+          <p>Un computer che dorme non riceve niente da internet: a svegliarlo deve essere un altro dispositivo acceso, nella stessa rete.</p>
+          <ol className="list-decimal space-y-1 pl-5">
+            <li>Installa OpenBot su un dispositivo piccolo sempre acceso, per esempio un Raspberry Pi, e usa quello come assistente.</li>
+            <li>Nel suo passo Modello scegli «Chiave API o altro server» e scrivi l’indirizzo di questo computer.</li>
+            <li>Attiva «Sveglialo quando serve».</li>
+          </ol>
+          <p>Quando arriva una richiesta dal telefono, il dispositivo piccolo la riceve, sveglia questo computer e aspetta il modello. Posta, agenda e automazioni senza modello funzionano anche mentre dorme.</p>
+        </div>
+      </More>
     </Panel>
   )
 }

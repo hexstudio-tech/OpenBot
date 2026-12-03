@@ -13,10 +13,10 @@ export type Call = {
 }
 export type Status = 'running' | 'waiting' | 'idle' | 'error'
 export type Item = { id: number; title: string; status: Status; error: string | null; automation_id: number | null; updated_at: number }
-export type Message = { id: number; role: 'user' | 'assistant'; content: string; attachments: string[]; calls: Call[]; created_at: number }
-export type Conversation = Item & { messages: Message[]; live: string }
+export type Message = { id: number; role: 'user' | 'assistant'; content: string; attachments: string[]; calls: Call[]; created_at: number; direct: number; model: string | null; input: number | null; output: number | null; cached: number | null }
+export type Conversation = Item & { messages: Message[]; live: string; note: string }
 export type Lists = { items: Item[]; pending: Call[]; ready: boolean }
-export type Automation = { id: number; title: string; prompt: string; cron: string; enabled: number; next_run: number | null; last_run: number | null }
+export type Automation = { id: number; title: string; prompt: string; cron: string; action: string; enabled: number; next_run: number | null; last_run: number | null }
 
 export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
   const raw = body instanceof Blob
@@ -165,6 +165,8 @@ export function useHash() {
   const [path, query] = hash.replace(/^#/, '').split('?')
   return { path: path || '/', query: new URLSearchParams(query) }
 }
+
+export const number = (n: number) => n.toLocaleString('it-IT')
 
 const dayMonth = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short' })
 const time = new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit' })

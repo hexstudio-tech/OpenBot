@@ -115,19 +115,30 @@ pub async fn cloudflared(app: &App) -> Result<PathBuf> {
         "windows" => "cloudflared-windows-amd64.exe".into(), // Windows on ARM runs it too
         _ => format!("cloudflared-linux-{arch}"),
     };
-    let mut bytes =
-        download(app, "cloudflare/cloudflared", &asset).await.context("non riesco a scaricare cloudflared")?;
+    let bytes = download(app, "cloudflare/cloudflared", &asset).await.context("non riesco a scaricare cloudflared")?;
     if asset.ends_with(".tgz") {
-        let folder = app.dir.join("bin");
-        fs::create_dir_all(&folder)?;
-        let (archive, unpacked) = (folder.join("cloudflared.tgz"), folder.join("cloudflared"));
-        fs::write(&archive, bytes)?;
-        run("tar", &["-xzf", &archive.to_string_lossy(), "-C", &folder.to_string_lossy()]).await?;
-        fs::remove_file(archive)?;
-        bytes = fs::read(unpacked)?;
+        unpack(&app.dir, &bytes, 0, &["cloudflared"]).await?;
+    } else {
+        replace(&own, &bytes)?;
     }
-    replace(&own, &bytes)?;
     Ok(own)
+}
+
+/// Puts some programs of a .tgz, found `depth` folders inside it, next to OpenBot's own.
+pub async fn unpack(dir: &Path, archive: &[u8], depth: usize, names: &[&str]) -> Result<()> {
+    let folder = dir.join("bin/unpacked");
+    if folder.exists() {
+        fs::remove_dir_all(&folder)?;
+    }
+    fs::create_dir_all(&folder)?;
+    let file = folder.join("archive.tgz");
+    fs::write(&file, archive)?;
+    let strip = format!("--strip-components={depth}");
+    run("tar", &["-xzf", &file.to_string_lossy(), "-C", &folder.to_string_lossy(), &strip]).await?;
+    for name in names {
+        replace(&bin(dir, name), &fs::read(folder.join(name))?)?;
+    }
+    Ok(fs::remove_dir_all(folder)?)
 }
 
 const WINDOWS_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";

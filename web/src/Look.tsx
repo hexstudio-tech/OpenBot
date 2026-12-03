@@ -196,7 +196,7 @@ export function Layout() {
       </Panel>
       <Panel title="Pagina iniziale">
         <p className="text-muted">Le richieste da approvare restano sempre per prime.</p>
-        <Order label="Cosa mostrare" list={prefs.home} names={{ new: 'Nuovo incarico', shortcuts: 'Scorciatoie', next: 'Prossime automazioni', recent: 'Incarichi recenti' }} onChange={(home) => setPrefs({ home })} />
+        <Order label="Cosa mostrare" list={prefs.home} names={{ new: 'Nuovo incarico', actions: 'Azioni pronte', shortcuts: 'Scorciatoie', next: 'Prossime automazioni', recent: 'Incarichi recenti' }} onChange={(home) => setPrefs({ home })} />
         <Choice label="Larghezza del contenuto" value={prefs.width} options={named(widths)} onChange={(width) => setPrefs({ width })} />
       </Panel>
       <Panel title="Scorciatoie">

@@ -58,6 +58,24 @@ CREATE TABLE IF NOT EXISTS designs (
 CREATE TABLE IF NOT EXISTS tool_policies (name TEXT PRIMARY KEY, policy TEXT NOT NULL);
 ";
 
+/// Added after the first version: older databases get them when they are opened.
+const ADDED: [(&str, &str, &str); 10] = [
+    // the rules sent with the first request: changing them would cost the whole conversation again
+    ("conversations", "system", "TEXT"),
+    ("conversations", "groups", "TEXT NOT NULL DEFAULT '[]'"),
+    // what the model wants back unchanged
+    ("messages", "raw", "TEXT"),
+    // 1: the owner pressed a button, and the result is the answer. 2: the model continues from the result
+    ("messages", "direct", "INTEGER NOT NULL DEFAULT 0"),
+    ("messages", "model", "TEXT"),
+    ("messages", "input", "INTEGER NOT NULL DEFAULT 0"),
+    ("messages", "output", "INTEGER NOT NULL DEFAULT 0"),
+    ("messages", "cached", "INTEGER NOT NULL DEFAULT 0"),
+    // the model's own name for the call
+    ("tool_calls", "ref", "TEXT NOT NULL DEFAULT ''"),
+    ("automations", "action", "TEXT NOT NULL DEFAULT ''"),
+];
+
 pub struct Db {
     // shortcut: one connection behind a mutex, switch to a pool if several people ever share an instance
     conn: Mutex<Connection>,
@@ -74,6 +92,12 @@ impl Db {
         let cipher = ChaCha20Poly1305::new(&load_key(&dir.join("secret.key"))?);
         let conn = Connection::open(dir.join("openbot.db"))?;
         conn.execute_batch(SCHEMA)?;
+        for (table, column, kind) in ADDED {
+            let found = "SELECT 1 FROM pragma_table_info(?) WHERE name = ?";
+            if conn.query_row(found, [table, column], |_| Ok(())).optional()?.is_none() {
+                conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))?;
+            }
+        }
         Ok(Self { conn: Mutex::new(conn), cipher })
     }
 

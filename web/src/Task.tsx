@@ -1,11 +1,13 @@
 import { Ban, Check, ChevronLeft, ChevronRight, CircleAlert, FileText, Trash2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Result } from './Actions'
 import { Composer, fileName, isPhoto } from './Composer'
 import { Design } from './Design'
 import { statusText } from './Home'
-import { api, type Call, type Conversation, useAction, useData, useDraft, useEvents } from './lib'
+import { api, type Call, type Conversation, type Message, number, useAction, useData, useDraft, useEvents } from './lib'
+import { PlanNote } from './Model'
 import { fieldName, rank, show, Slip } from './Slip'
-import { Button, Problem, Prose } from './ui'
+import { Button, buttonLink, Problem, Prose } from './ui'
 
 function Step({ call }: { call: Call }) {
   const { status, args } = call
@@ -48,8 +50,17 @@ function Elapsed({ since }: { since: number }) {
   return <span aria-hidden className="tabular-nums">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>
 }
 
+/** What the model cost in this conversation. */
+function Spent({ messages }: { messages: Message[] }) {
+  const sum = (key: 'input' | 'output' | 'cached') => messages.reduce((n, m) => n + (m[key] ?? 0), 0)
+  const [read, written, cached] = [sum('input'), sum('output'), sum('cached')]
+  if (!read) return null
+  return <p className="text-sm text-muted tabular-nums">{number(read)} token letti{cached > 0 && `, di cui ${number(cached)} dalla memoria`}, {number(written)} scritti</p>
+}
+
 /** What is happening now, since a local model can take minutes. */
-function doing({ messages, live }: Conversation) {
+function doing({ messages, live, note }: Conversation) {
+  if (note) return note
   const call = messages.at(-1)?.calls.find((c) => c.status === 'running')
   if (call) return `${call.label}…`
   return live ? 'Scrive la risposta…' : 'Il modello ragiona…'
@@ -95,6 +106,12 @@ export function Task({ id }: { id: number }) {
 
   if (!data) return <div className="p-6">{error ? <Problem>{error}</Problem> : <p className="text-muted">Carico l’incarico…</p>}</div>
 
+  const send = (text: string, attachments: string[] = []) => {
+    follow.current = true
+    return api('POST', `/api/conversations/${id}/messages`, { text, attachments })
+  }
+  // where to see a plan that has run out
+  const usage = /https:\/\/chatgpt\.com\/settings\/usage/.exec(data.error ?? '')?.[0]
   const remove = () => {
     if (!confirm(`Eliminare «${data.title}»? La conversazione e gli allegati non si possono recuperare.`)) return
     void action.run(async () => {
@@ -133,7 +150,11 @@ export function Task({ id }: { id: number }) {
             <div key={m.id} className="space-y-3">
               {m.content && <Prose>{m.content}</Prose>}
               {m.calls.map((call) => (
-                call.status === 'pending' ? <Slip key={call.id} call={call} />
+                m.direct ? <Result key={call.id} call={call} idle={data.status !== 'running'} ask={send} write={(text) => {
+                  setText(text)
+                  document.querySelector('textarea')?.focus()
+                }} />
+                : call.status === 'pending' ? <Slip key={call.id} call={call} />
                 : call.name === 'figma_design' && call.status === 'done' ? <Design key={call.id} title={String(call.args.title)} design={call.args.design} />
                 : <Step key={call.id} call={call} />
               ))}
@@ -150,12 +171,14 @@ export function Task({ id }: { id: number }) {
         {data.status === 'error' && (
           <div className="rounded-md border border-danger p-4">
             <p className="wrap-anywhere"><strong>L’incarico si è interrotto.</strong> {data.error}</p>
-            <Button className="mt-3" busy={action.busy} onClick={() => action.run(() => api('POST', `/api/conversations/${id}/resume`))}>
-              Riprendi l’incarico
-            </Button>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {usage && <a href={usage} target="_blank" rel="noreferrer" className={buttonLink('primary')}>Gestisci l’uso</a>}
+              {data.messages.length > 0 && <Button busy={action.busy} onClick={() => action.run(() => api('POST', `/api/conversations/${id}/resume`))}>Riprendi l’incarico</Button>}
+            </div>
           </div>
         )}
         <Problem>{action.error}</Problem>
+        {data.status !== 'running' && <Spent messages={data.messages} />}
       </div>
 
       <div className="sticky bottom-0 z-10 -mx-4 bg-desk px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:pb-6">
@@ -164,18 +187,15 @@ export function Task({ id }: { id: number }) {
             Interrompi l’incarico
           </Button>
         ) : (
-          <Composer
+          <><Composer
             compact
             label="Messaggio"
             placeholder={data.status === 'waiting' ? 'Oppure scrivi cosa cambiare…' : 'Aggiungi una richiesta…'}
             action="Invia messaggio"
             text={text}
             setText={setText}
-            onSend={(text, attachments) => {
-              follow.current = true
-              return api('POST', `/api/conversations/${id}/messages`, { text, attachments })
-            }}
-          />
+            onSend={send}
+          /><PlanNote /></>
         )}
       </div>
       <div ref={end} />
