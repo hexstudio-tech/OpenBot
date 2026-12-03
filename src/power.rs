@@ -2,11 +2,9 @@
 //! this one does not fall asleep, or OpenBot runs on a small one that is always on and wakes the big one.
 use crate::{app::App, system};
 use anyhow::{Context, Result, bail};
-use std::{
-    net::{IpAddr, Ipv4Addr, SocketAddr},
-    process::Stdio,
-    time::Duration,
-};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+#[cfg(not(windows))]
+use std::{process::Stdio, time::Duration};
 use tokio::{net::UdpSocket, process::Command, task::AbortHandle};
 
 /// Applies the owner's choice. Ending the task lets the computer sleep again.

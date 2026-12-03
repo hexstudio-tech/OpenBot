@@ -154,15 +154,24 @@ async fn wake(app: &App, cfg: &ModelConfig, conversation: i64, request: &Request
     app.note(conversation, "Sveglio il computer del modello…");
     let start = Instant::now();
     let response = loop {
-        power::wake(&cfg.mac, power::home_address(&cfg.url)).await?;
+        // the network may come back while waiting, so a signal that does not leave is not the end
+        let signal = power::wake(&cfg.mac, power::home_address(&cfg.url)).await;
         tokio::time::sleep(Duration::from_secs(3)).await;
         match request.try_clone().context("richiesta non ripetibile")?.send().await {
             Err(error) if error.is_connect() && start.elapsed() < WAKING => {}
-            other => break other,
+            other => {
+                break other.with_context(|| match signal {
+                    Ok(()) => {
+                        "il computer del modello non si è svegliato: controlla che il risveglio dalla rete sia attivo"
+                            .into()
+                    }
+                    Err(error) => format!("{error:#}"),
+                });
+            }
         }
     };
     app.note(conversation, "");
-    response.context("il computer del modello non si è svegliato: controlla che il risveglio dalla rete sia attivo")
+    response
 }
 
 /// An answer that is not a completion, with its status for those who can do something about it.
