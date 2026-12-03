@@ -23,6 +23,7 @@ use std::{
 mod away;
 mod connections;
 mod downloads;
+mod habits;
 mod models;
 
 #[derive(Default)]

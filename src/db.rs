@@ -55,11 +55,14 @@ CREATE TABLE IF NOT EXISTS mcp_servers (
   tools TEXT NOT NULL DEFAULT '[]');
 CREATE TABLE IF NOT EXISTS designs (
   id INTEGER PRIMARY KEY, title TEXT NOT NULL, design TEXT NOT NULL, created_at INTEGER NOT NULL DEFAULT (unixepoch()));
+CREATE TABLE IF NOT EXISTS skills (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, words TEXT NOT NULL, groups TEXT NOT NULL, text TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS tool_policies (name TEXT PRIMARY KEY, policy TEXT NOT NULL);
 ";
 
 /// Added after the first version: older databases get them when they are opened.
-const ADDED: [(&str, &str, &str); 10] = [
+const ADDED: [(&str, &str, &str); 12] = [
     // the rules sent with the first request: changing them would cost the whole conversation again
     ("conversations", "system", "TEXT"),
     ("conversations", "groups", "TEXT NOT NULL DEFAULT '[]'"),
@@ -74,6 +77,10 @@ const ADDED: [(&str, &str, &str); 10] = [
     // the model's own name for the call
     ("tool_calls", "ref", "TEXT NOT NULL DEFAULT ''"),
     ("automations", "action", "TEXT NOT NULL DEFAULT ''"),
+    // runs at its time, then turns itself off
+    ("automations", "once", "INTEGER NOT NULL DEFAULT 0"),
+    // names of the skills that go with this message
+    ("messages", "skills", "TEXT NOT NULL DEFAULT '[]'"),
 ];
 
 pub struct Db {

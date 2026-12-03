@@ -127,6 +127,11 @@ fn to_openai(message: &Value, cfg: &ModelConfig) -> Value {
             fields.insert(field.into(), value.clone());
         }
     }
+    // they refuse the whole conversation when the reasoning of a call is missing, as after changing model
+    let strict = ["kimi", "moonshot", "deepseek"].contains(&cfg.service.as_str());
+    if strict && fields.contains_key("tool_calls") && !fields.contains_key("reasoning_content") {
+        fields.insert("reasoning_content".into(), json!(" "));
+    }
     let signed = raw.get("calls").and_then(Value::as_array).into_iter().flatten();
     for (call, extra) in fields.get_mut("tool_calls").and_then(Value::as_array_mut).into_iter().flatten().zip(signed) {
         if !extra.is_null() {
@@ -173,6 +178,14 @@ mod tests {
         ] {
             assert_eq!(visible(raw), shown, "{raw}");
         }
+    }
+
+    #[test]
+    fn calls_of_another_model_do_not_stop_the_conversation() {
+        let call = json!({ "role": "assistant", "content": "", "tool_calls": [{ "id": "a" }] });
+        let cfg = |service: &str| ModelConfig { service: service.into(), ..Default::default() };
+        assert_eq!(to_openai(&call, &cfg("deepseek"))["reasoning_content"], " ");
+        assert!(to_openai(&call, &cfg("openrouter")).get("reasoning_content").is_none());
     }
 
     #[test]

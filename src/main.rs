@@ -21,6 +21,7 @@ mod scheduler;
 mod serve;
 mod services;
 mod settings;
+mod skills;
 mod system;
 #[cfg(test)]
 mod tests;

@@ -8,7 +8,7 @@ mod responses;
 pub mod services;
 
 pub use local::{detect, pull};
-pub use program::status as program_status;
+pub use program::{kimi_models, status as program_status};
 
 use crate::{app::App, engine, power};
 use anyhow::{Context, Result, bail};
@@ -20,9 +20,8 @@ use std::time::{Duration, Instant};
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct ModelConfig {
-    /// The dialect: "ollama", "openai" (chat completions), "responses", "anthropic", "text" for
-    /// models without tools, or "program" for
-    /// the owner's own Claude Code.
+    /// The dialect: "ollama", "openai" (chat completions), "responses", "anthropic", "text" for models
+    /// without tools, or "program" for the owner's own Claude Code or Kimi Code.
     pub kind: String,
     #[serde(default)]
     pub url: String,

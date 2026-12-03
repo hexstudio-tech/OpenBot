@@ -1,4 +1,4 @@
-//! The owner's own Claude Code, unmodified and signed in by the owner. RustDot starts it like a person
+//! The owner's own Claude Code or Kimi Code, unmodified and signed in by the owner. RustDot starts it like a person
 //! would, without its tools: it never sees the account's credentials, and asks for confirmations itself.
 use super::{IDLE, ModelConfig, Reply, Request, ToolCall, anthropic::Stream, calls_of, text_of, tool_parts};
 use crate::{app::App, system};
@@ -28,8 +28,40 @@ fn claude(program: &std::path::Path) -> Command {
     command
 }
 
+fn kimi() -> Option<std::path::PathBuf> {
+    let own = system::home().ok()?.join(".kimi-code/bin").join(format!("kimi{}", std::env::consts::EXE_SUFFIX));
+    system::find("kimi").or_else(|| own.is_file().then_some(own))
+}
+
+/// What `kimi` knows about its account, without its keys.
+async fn kimi_setup(program: &std::path::Path) -> Result<Value> {
+    let output = system::command(program).args(["provider", "list", "--json"]).output();
+    let output = tokio::time::timeout(Duration::from_secs(20), output).await.context("Kimi Code non risponde")??;
+    serde_json::from_slice(&output.stdout).context("Kimi Code non ha dato l'elenco dei modelli")
+}
+
+pub async fn kimi_models() -> Result<Vec<Value>> {
+    // the conversation travels in the command, and systems limit its length
+    let room = if cfg!(windows) { 12_000 } else { 48_000 };
+    let setup = kimi_setup(&kimi().context("Kimi Code non è installato su questo computer")?).await?;
+    let models = setup["models"].as_object().into_iter().flatten().filter(|m| m.0.starts_with("kimi-code/"));
+    let found: Vec<Value> = models
+        .map(|(id, m)| json!({ "name": id, "label": m["displayName"].as_str().unwrap_or(id), "context": room, "effort": [] }))
+        .collect();
+    if found.is_empty() {
+        bail!("Kimi Code non ha un account: scrivi «kimi login» in un terminale");
+    }
+    Ok(found)
+}
+
 /// Whether the program is here, and who is signed in is nobody's business.
-pub async fn status() -> Value {
+pub async fn status(id: &str) -> Value {
+    if id == "kimi-code" {
+        let Some(program) = kimi() else { return json!({ "installed": false, "connected": false }) };
+        let setup = kimi_setup(&program).await.unwrap_or_default();
+        let connected = setup["models"].as_object().is_some_and(|m| m.keys().any(|id| id.starts_with("kimi-code/")));
+        return json!({ "installed": true, "connected": connected });
+    }
     let Some(program) = system::find("claude") else { return json!({ "installed": false, "connected": false }) };
     let output = claude(&program).args(["auth", "status"]).output();
     let output = tokio::time::timeout(Duration::from_secs(20), output).await;
@@ -40,7 +72,45 @@ pub async fn status() -> Value {
     json!({ "installed": true, "connected": answer["loggedIn"] == true, "label": answer["subscriptionType"] })
 }
 
+/// Kimi Code with an agent that has no tools. It gives whole messages, not one word at a time.
+async fn chat_with_kimi(app: &App, cfg: &ModelConfig, request: &Request<'_>) -> Result<Reply> {
+    let program = kimi().context("Kimi Code non è installato su questo computer")?;
+    let folder = app.dir.join("kimi");
+    std::fs::create_dir_all(&folder)?;
+    let (system, conversation) = prompt(request);
+    let file = app.dir.join(format!("kimi-{}.md", request.conversation));
+    // it would replace ${…} with things of this computer
+    let system = system.replace("${", "$ {");
+    let head = "---\nname: rustdot\ndescription: Assistente personale\ntools: []\nsubagents: []\n---\n";
+    std::fs::write(&file, format!("{head}{system}"))?;
+    let mut command = system::command(program);
+    command.current_dir(&folder).args(["--output-format", "stream-json", "--model", &cfg.model]);
+    command.arg("--agent-file").arg(&file).arg("--prompt").arg(conversation);
+    let output = tokio::time::timeout(IDLE, command.output()).await;
+    std::fs::remove_file(file).ok();
+    let output = output.context("Kimi Code si è bloccato")?.context("Kimi Code non parte")?;
+    let text = kimi_answer(&String::from_utf8_lossy(&output.stdout));
+    if !output.status.success() || text.is_empty() {
+        let problem = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        if problem.contains("authorization grant") || problem.contains("login") {
+            bail!("l'accesso di Kimi Code è scaduto: scrivi «kimi login» in un terminale e riprova");
+        }
+        bail!("Kimi Code: {}", problem.chars().take(400).collect::<String>());
+    }
+    Ok(Reply { calls: actions(&text), text: visible(&text).trim().to_string(), ..Default::default() })
+}
+
+/// The messages of the assistant, one JSON object for each line.
+fn kimi_answer(output: &str) -> String {
+    let lines = output.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok());
+    let texts = lines.filter(|m| m["role"] == "assistant").filter_map(|m| Some(m["content"].as_str()?.to_string()));
+    texts.collect::<Vec<_>>().join("\n")
+}
+
 pub async fn chat(app: &App, cfg: &ModelConfig, request: &Request<'_>, mut on_text: impl FnMut(&str)) -> Result<Reply> {
+    if cfg.service == "kimi-code" {
+        return chat_with_kimi(app, cfg, request).await;
+    }
     let program = system::find("claude").context("Claude Code non è installato su questo computer")?;
     // an empty folder: Claude Code reads instructions from the one where it starts
     let folder = app.dir.join("claude");
@@ -186,6 +256,12 @@ mod tests {
         assert_eq!(found, [("a".into(), "{\"x\":1}".into()), ("b".to_string(), "{}".to_string())]);
         assert_eq!(visible(text), "Guardo.\n");
         assert_eq!((visible("2 <az"), visible("2 < 3")), ("2 ", "2 < 3"));
+    }
+
+    #[test]
+    fn kimi_lines_become_an_answer() {
+        let output = "{\"role\":\"meta\",\"type\":\"system.version\"}\n{\"role\":\"assistant\",\"content\":\"Ciao\"}\n{\"role\":\"meta\",\"type\":\"session.resume_hint\"}";
+        assert_eq!(kimi_answer(output), "Ciao");
     }
 
     #[test]

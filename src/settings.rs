@@ -127,7 +127,10 @@ pub struct Key {
 /// Saved only if it works.
 pub async fn cloud_key(State(app): State<Shared>, Path(id): Path<String>, Json(body): Json<Key>) -> ApiResult {
     let key = body.key.trim();
-    if key.is_empty() || !key.chars().all(|c| c.is_ascii_graphic()) || matches!(id.as_str(), "chatgpt" | "claude") {
+    if key.is_empty()
+        || !key.chars().all(|c| c.is_ascii_graphic())
+        || matches!(id.as_str(), "chatgpt" | "claude" | "kimi-code")
+    {
         return Err(ApiError::bad("Incolla la chiave così come te la mostra il servizio"));
     }
     let models = services::models(&app, &id, key).await?;

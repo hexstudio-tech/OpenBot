@@ -1,12 +1,12 @@
 //! Models that run on other people's computers: where they are, how to pay for them, what they offer.
-use super::{AGENT, ModelConfig, anthropic, program_status};
+use super::{AGENT, ModelConfig, anthropic, kimi_models, program_status};
 use crate::{app::App, chatgpt, oauth::json_or_error};
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value, json};
 use std::time::Duration;
 
 /// (id, name, dialect, address). OpenCode has a dialect for each model.
-pub const ALL: [(&str, &str, &str, &str); 7] = [
+pub const ALL: [(&str, &str, &str, &str); 16] = [
     ("chatgpt", "ChatGPT", "responses", "https://api.openai.com/v1"),
     ("claude", "Claude Code", "program", ""),
     ("opencode", "OpenCode Go", "", "https://opencode.ai/inference/go"),
@@ -14,6 +14,21 @@ pub const ALL: [(&str, &str, &str, &str); 7] = [
     ("openai", "OpenAI", "responses", "https://api.openai.com/v1"),
     ("gemini", "Google Gemini", "openai", "https://generativelanguage.googleapis.com/v1beta/openai"),
     ("openrouter", "OpenRouter", "openai", "https://openrouter.ai/api/v1"),
+    // subscriptions first, then the same makers paid by use
+    ("kimi-code", "Kimi Code", "program", ""),
+    ("kimi", "Kimi, abbonamento", "openai", "https://api.kimi.ai/coding/v1"),
+    ("glm-plan", "GLM Coding Plan", "openai", "https://api.z.ai/api/coding/paas/v4"),
+    ("qwen-plan", "Qwen Coding Plan", "openai", "https://coding-intl.dashscope.aliyuncs.com/v1"),
+    (
+        "qwen-tokens",
+        "Qwen Token Plan",
+        "openai",
+        "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+    ),
+    ("moonshot", "Kimi", "openai", "https://api.moonshot.ai/v1"),
+    ("glm", "GLM", "openai", "https://api.z.ai/api/paas/v4"),
+    ("qwen", "Qwen", "openai", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"),
+    ("deepseek", "DeepSeek", "openai", "https://api.deepseek.com"),
 ];
 
 /// What a ChatGPT plan answers when it cannot be used, in words that say what to do.
@@ -77,7 +92,7 @@ pub async fn list(app: &App) -> Result<Value> {
     for (id, name, ..) in ALL {
         let mut item = match id {
             "chatgpt" => chatgpt::status(app)?,
-            "claude" => program_status().await,
+            "claude" | "kimi-code" => program_status(id).await,
             _ => json!({ "connected": keys.contains_key(id) }),
         };
         (item["id"], item["name"]) = (json!(id), json!(name));
@@ -93,6 +108,9 @@ pub async fn models(app: &App, id: &str, key: &str) -> Result<Vec<Value>> {
         let name =
             |id: &str, label: &str| json!({ "name": id, "label": label, "context": 1_000_000, "effort": LEVELS });
         return Ok(vec![name("sonnet", "Sonnet"), name("haiku", "Haiku, il più parsimonioso"), name("opus", "Opus")]);
+    }
+    if id == "kimi-code" {
+        return kimi_models().await;
     }
     let (.., url) = ALL.iter().find(|s| s.0 == id).context("servizio sconosciuto")?;
     let url = app.service_url(id, url);
@@ -116,6 +134,13 @@ pub async fn models(app: &App, id: &str, key: &str) -> Result<Vec<Value>> {
     let found: Vec<Value> = found.iter().filter_map(|m| describe(id, m)).collect();
     if found.is_empty() {
         bail!("{} non offre modelli adatti a questo account", name(id));
+    }
+    if id == "qwen-plan" {
+        // this list is public too, and only a real question tells whether the key is good
+        let question =
+            json!({ "model": found[0]["name"], "max_tokens": 1, "messages": [{ "role": "user", "content": "." }] });
+        let request = app.http.post(format!("{url}/chat/completions")).timeout(Duration::from_secs(60));
+        json_or_error(request.header("user-agent", AGENT).bearer_auth(key).json(&question).send().await?).await?;
     }
     Ok(found)
 }
@@ -168,10 +193,35 @@ fn describe(id: &str, m: &Value) -> Option<Value> {
             context = number(&m["context_length"]);
             can.contains(&json!("tools"))
         }
-        _ => {
+        "gemini" => {
             effort = LEVELS.to_vec();
             let other = ["embedding", "image", "tts", "audio", "live", "veo", "imagen", "aqa", "robotics", "computer"];
             model.starts_with("gemini") && !other.iter().any(|word| model.contains(word))
+        }
+        _ => {
+            context = number(&m["context_length"]);
+            let other = [
+                "embed",
+                "rerank",
+                "image",
+                "video",
+                "tts",
+                "asr",
+                "audio",
+                "speech",
+                "ocr",
+                "omni",
+                "realtime",
+                "live",
+                "-mt-",
+                "translate",
+                "wan",
+                "character",
+                "vision",
+                "-vl",
+                "cogview",
+            ];
+            !other.iter().any(|word| model.to_lowercase().contains(word))
         }
     };
     let label = m["display_name"].as_str().or(m["name"].as_str()).unwrap_or(model);
@@ -191,6 +241,7 @@ mod tests {
         for wrong in ["gpt-4o", "gpt-6-luna-decision", "text-embedding-3-small", "gpt-5-realtime"] {
             assert!(!kept("openai", json!({ "id": wrong })), "{wrong}");
         }
+        assert!(kept("qwen", json!({ "id": "qwen3.7-plus" })) && !kept("qwen", json!({ "id": "qwen3-vl-plus" })));
         assert!(!kept("chatgpt", json!({ "slug": "x", "visibility": "hide" })));
         assert_eq!(describe("gemini", &json!({ "id": "models/gemini-4-argon" })).unwrap()["name"], "gemini-4-argon");
         let claude = json!({ "id": "claude-haiku-4-5", "max_input_tokens": 200_000, "capabilities": { "effort": { "supported": false, "low": { "supported": false } } } });
