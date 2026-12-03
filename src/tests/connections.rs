@@ -191,6 +191,7 @@ async fn updates_are_installed_only_when_intact() {
     }
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn the_menu_entry_survives_unusual_folders() {
     let entry = crate::system::menu_entry("/home/a b/50%/$x/rustdot".as_ref(), "/home/a b/icon.png".as_ref());
