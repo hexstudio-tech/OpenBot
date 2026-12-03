@@ -50,7 +50,7 @@ pub fn tools() -> Vec<Tool> {
             Kind::Read,
             "figma_design",
             "Disegna interfaccia",
-            "Disegna una schermata. L'utente la vede subito e può inserirla in Figma con il plugin OpenBot.",
+            "Disegna una schermata. L'utente la vede subito e può inserirla in Figma con il plugin RustDot.",
             &[("title", "Titolo breve", "string", true), ("design", FORMAT, "object", true)],
         ),
     ]
@@ -176,7 +176,7 @@ fn design(app: &App, args: &Value) -> Result<String> {
     check(root, 0, &mut 0)?;
     let title = text(args, "title")?;
     let id = app.db.insert("INSERT INTO designs (title, design) VALUES (?, ?)", (title, root.to_string()))?;
-    Ok(format!("Disegno {id} pronto. L'utente lo vede qui sotto e lo trova nel plugin OpenBot dentro Figma."))
+    Ok(format!("Disegno {id} pronto. L'utente lo vede qui sotto e lo trova nel plugin RustDot dentro Figma."))
 }
 
 /// The error goes back to the model, so it says where and what.

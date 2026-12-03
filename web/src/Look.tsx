@@ -20,7 +20,7 @@ export function Saved() {
   )
 }
 
-/** A small OpenBot painted with the theme, since names of colours say little. */
+/** A small RustDot painted with the theme, since names of colours say little. */
 function Preview({ colors, radius }: { colors: Palette; radius: number }) {
   return (
     <span aria-hidden className="flex h-20 w-full overflow-hidden border" style={{ background: colors.desk, borderColor: colors.line, borderRadius: radius }}>
@@ -196,7 +196,7 @@ export function Layout() {
       </Panel>
       <Panel title="Pagina iniziale">
         <p className="text-muted">Le richieste da approvare restano sempre per prime.</p>
-        <Order label="Cosa mostrare" list={prefs.home} names={{ new: 'Nuovo incarico', shortcuts: 'Scorciatoie', next: 'Prossime automazioni', recent: 'Incarichi recenti' }} onChange={(home) => setPrefs({ home })} />
+        <Order label="Cosa mostrare" list={prefs.home} names={{ new: 'Nuovo incarico', actions: 'Azioni pronte', shortcuts: 'Scorciatoie', next: 'Prossime automazioni', recent: 'Incarichi recenti' }} onChange={(home) => setPrefs({ home })} />
         <Choice label="Larghezza del contenuto" value={prefs.width} options={named(widths)} onChange={(width) => setPrefs({ width })} />
       </Panel>
       <Panel title="Scorciatoie">
@@ -246,7 +246,7 @@ export function Assistant({ children }: { children: ReactNode }) {
   )
 }
 
-/** Moves every choice to another OpenBot, or to a friend. */
+/** Moves every choice to another RustDot, or to a friend. */
 export function Profile() {
   const prefs = usePrefs()
   const file = useRef<HTMLInputElement>(null)
@@ -254,20 +254,20 @@ export function Profile() {
   const save = () => {
     const a = document.createElement('a')
     // the picture stays on this server
-    a.href = URL.createObjectURL(new Blob([JSON.stringify({ openbot: 1, ...prefs, wallpaper: '' }, null, 2)], { type: 'application/json' }))
-    a.download = 'openbot-profilo.json'
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ rustdot: 1, ...prefs, wallpaper: '' }, null, 2)], { type: 'application/json' }))
+    a.download = 'rustdot-profilo.json'
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
   }
   return (
     <Panel title="Profilo">
-      <p className="text-muted">Aspetto, disposizione e assistente in un file, da riusare su un altro OpenBot o da condividere. Contiene anche le istruzioni e le scorciatoie, ma non account e password.</p>
+      <p className="text-muted">Aspetto, disposizione e assistente in un file, da riusare su un altro RustDot o da condividere. Contiene anche le istruzioni e le scorciatoie, ma non account e password.</p>
       <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => {
         const chosen = e.target.files?.[0]
         e.target.value = ''
         if (chosen) void run(async () => {
-          const data = JSON.parse(await chosen.text().catch(() => '')) as { openbot?: number; css?: string; instructions?: string }
-          if (!data?.openbot) throw new Error()
+          const data = JSON.parse(await chosen.text().catch(() => '')) as { rustdot?: number; css?: string; instructions?: string }
+          if (!data?.rustdot) throw new Error()
           const extra = [data.instructions && 'istruzioni per l’assistente', data.css && 'regole CSS'].filter(Boolean).join(' e ')
           if (confirm(`Sostituire aspetto, disposizione e assistente con quelli del file?${extra ? ` Il file contiene ${extra}: usalo solo se ti fidi di chi te l’ha dato.` : ''}`)) setPrefs(clean(data))
         })
@@ -276,7 +276,7 @@ export function Profile() {
         <Button onClick={save}>Esporta il profilo</Button>
         <Button onClick={() => file.current?.click()}>Importa un profilo</Button>
       </div>
-      <Problem>{error && 'Questo file non è un profilo di OpenBot.'}</Problem>
+      <Problem>{error && 'Questo file non è un profilo di RustDot.'}</Problem>
       <Saved />
     </Panel>
   )

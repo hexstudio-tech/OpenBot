@@ -1,4 +1,4 @@
-use crate::{End, db::Db, llm::ModelConfig, oauth::Endpoints, tools, tunnel::Tunnel};
+use crate::{End, chatgpt, db::Db, llm::ModelConfig, oauth::Endpoints, tools, tunnel::Tunnel};
 use anyhow::{Result, bail};
 use reqwest::Client;
 use serde_json::{Value, json};
@@ -9,7 +9,10 @@ use std::{
     sync::{Arc, Mutex, OnceLock},
     time::{Duration, Instant},
 };
-use tokio::sync::{broadcast, watch};
+use tokio::{
+    sync::{broadcast, watch},
+    task::AbortHandle,
+};
 use tokio_util::sync::CancellationToken;
 
 pub type Shared = Arc<App>;
@@ -25,6 +28,7 @@ pub struct App {
     pub events: broadcast::Sender<String>,
     pub runs: Mutex<HashMap<i64, Run>>,
     pub oauth_states: Mutex<HashMap<String, (String, Instant)>>,
+    pub chatgpt_login: Mutex<Option<chatgpt::Attempt>>,
     pub refreshing: tokio::sync::Mutex<()>,
     /// Failed logins per address, and when the count restarts.
     pub failures: Mutex<HashMap<String, (u32, Instant)>>,
@@ -33,6 +37,8 @@ pub struct App {
     /// Where this server listens, for the tunnel.
     pub addr: OnceLock<SocketAddr>,
     pub tunnel: Tunnel,
+    /// Keeps the computer awake until it is stopped.
+    pub awake: Mutex<Option<AbortHandle>>,
     /// The model being downloaded: name, percent, error.
     pub pull: Mutex<Value>,
     pub ending: watch::Sender<Option<End>>,
@@ -43,6 +49,8 @@ pub struct Run {
     pub cancel: CancellationToken,
     /// Answer being written, for devices that connect halfway.
     pub live: String,
+    /// Why nothing is being written yet, when it is not the usual reason.
+    pub note: &'static str,
 }
 
 impl App {
@@ -57,11 +65,13 @@ impl App {
             events: broadcast::channel(2048).0,
             runs: Default::default(),
             oauth_states: Default::default(),
+            chatgpt_login: Default::default(),
             refreshing: Default::default(),
             failures: Default::default(),
             push_tokens: Default::default(),
             addr: Default::default(),
             tunnel: Default::default(),
+            awake: Default::default(),
             pull: Default::default(),
             ending: watch::channel(None).0,
         }))
@@ -72,6 +82,24 @@ impl App {
         Ok(Some(serde_json::from_str(&self.db.decrypt(&sealed)?)?))
     }
 
+    /// A made-up name for this installation, as some services ask for.
+    pub fn host_id(&self) -> Result<String> {
+        if self.db.setting("host_id")?.is_none() {
+            let mut b = rand::random::<[u8; 16]>();
+            (b[6], b[8]) = (b[6] & 0x0f | 0x40, b[8] & 0x3f | 0x80); // the marks of a random UUID
+            let hex: String = b.iter().map(|b| format!("{b:02x}")).collect();
+            let id = format!("{}-{}-{}-{}-{}", &hex[..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..]);
+            // of two simultaneous requests only one can win
+            self.db.exec("INSERT OR IGNORE INTO settings VALUES ('host_id', ?)", [id])?;
+        }
+        Ok(self.db.setting("host_id")?.unwrap_or_default())
+    }
+
+    pub fn service_url(&self, id: &str, url: &str) -> String {
+        let fake = &self.endpoints.models;
+        if fake.is_empty() { url.to_string() } else { format!("{fake}/{id}") }
+    }
+
     /// The owner's choices about look and behaviour. The interface knows the defaults.
     pub fn prefs(&self) -> Result<Value> {
         Ok(self.db.setting("prefs")?.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or(json!({})))
@@ -79,6 +107,13 @@ impl App {
 
     pub fn public_url(&self) -> Result<String> {
         Ok(self.db.setting("public_url")?.unwrap_or_else(|| "http://127.0.0.1:7777".into()))
+    }
+
+    pub fn note(&self, conversation: i64, note: &'static str) {
+        if let Some(run) = self.runs.lock().unwrap().get_mut(&conversation) {
+            run.note = note;
+        }
+        self.changed(Some(conversation));
     }
 
     /// Tells every open page to reload a conversation, or the lists.

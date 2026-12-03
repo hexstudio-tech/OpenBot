@@ -13,21 +13,21 @@ use tokio::process::Command;
 
 pub fn home() -> Result<PathBuf> {
     let home = env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
-    home.map(PathBuf::from).context("cartella dell'utente sconosciuta: imposta OPENBOT_DATA")
+    home.map(PathBuf::from).context("cartella dell'utente sconosciuta: imposta RUSTDOT_DATA")
 }
 
 pub fn data_dir() -> Result<PathBuf> {
-    if let Some(dir) = env::var_os("OPENBOT_DATA") {
+    if let Some(dir) = env::var_os("RUSTDOT_DATA") {
         return Ok(dir.into());
     }
     if cfg!(windows) {
-        return Ok(PathBuf::from(env::var_os("LOCALAPPDATA").context("imposta OPENBOT_DATA")?).join("OpenBot"));
+        return Ok(PathBuf::from(env::var_os("LOCALAPPDATA").context("imposta RUSTDOT_DATA")?).join("RustDot"));
     }
-    let place = if cfg!(target_os = "macos") { "Library/Application Support/OpenBot" } else { ".local/share/openbot" };
+    let place = if cfg!(target_os = "macos") { "Library/Application Support/RustDot" } else { ".local/share/rustdot" };
     Ok(home()?.join(place))
 }
 
-/// A program without its own window, which ends together with OpenBot.
+/// A program without its own window, which ends together with RustDot.
 pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
     let mut command = Command::new(program);
     command.kill_on_drop(true).stdin(Stdio::null());
@@ -93,7 +93,7 @@ pub async fn download(app: &App, repository: &str, asset: &str) -> Result<Vec<u8
     let digest = file["digest"].as_str().and_then(|d| d.strip_prefix("sha256:"));
     let digest = digest.context("la versione pubblicata non ha un'impronta da verificare")?;
     let url = file["browser_download_url"].as_str().context("versione senza indirizzo")?;
-    let bytes = app.http.get(url).header("user-agent", "openbot").send().await?.error_for_status()?.bytes().await?;
+    let bytes = app.http.get(url).header("user-agent", "rustdot").send().await?.error_for_status()?.bytes().await?;
     if Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect::<String>() != digest {
         bail!("il file scaricato è diverso da quello pubblicato: riprova");
     }
@@ -115,45 +115,56 @@ pub async fn cloudflared(app: &App) -> Result<PathBuf> {
         "windows" => "cloudflared-windows-amd64.exe".into(), // Windows on ARM runs it too
         _ => format!("cloudflared-linux-{arch}"),
     };
-    let mut bytes =
-        download(app, "cloudflare/cloudflared", &asset).await.context("non riesco a scaricare cloudflared")?;
+    let bytes = download(app, "cloudflare/cloudflared", &asset).await.context("non riesco a scaricare cloudflared")?;
     if asset.ends_with(".tgz") {
-        let folder = app.dir.join("bin");
-        fs::create_dir_all(&folder)?;
-        let (archive, unpacked) = (folder.join("cloudflared.tgz"), folder.join("cloudflared"));
-        fs::write(&archive, bytes)?;
-        run("tar", &["-xzf", &archive.to_string_lossy(), "-C", &folder.to_string_lossy()]).await?;
-        fs::remove_file(archive)?;
-        bytes = fs::read(unpacked)?;
+        unpack(&app.dir, &bytes, 0, &["cloudflared"]).await?;
+    } else {
+        replace(&own, &bytes)?;
     }
-    replace(&own, &bytes)?;
     Ok(own)
+}
+
+/// Puts some programs of a .tgz, found `depth` folders inside it, next to RustDot's own.
+pub async fn unpack(dir: &Path, archive: &[u8], depth: usize, names: &[&str]) -> Result<()> {
+    let folder = dir.join("bin/unpacked");
+    if folder.exists() {
+        fs::remove_dir_all(&folder)?;
+    }
+    fs::create_dir_all(&folder)?;
+    let file = folder.join("archive.tgz");
+    fs::write(&file, archive)?;
+    let strip = format!("--strip-components={depth}");
+    run("tar", &["-xzf", &file.to_string_lossy(), "-C", &folder.to_string_lossy(), &strip]).await?;
+    for name in names {
+        replace(&bin(dir, name), &fs::read(folder.join(name))?)?;
+    }
+    Ok(fs::remove_dir_all(folder)?)
 }
 
 const WINDOWS_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 
-/// The file that makes the system start OpenBot. Windows uses the registry instead.
+/// The file that makes the system start RustDot. Windows uses the registry instead.
 fn autostart_file() -> Result<PathBuf> {
     let place = if cfg!(target_os = "macos") {
-        "Library/LaunchAgents/io.github.hexstudio-tech.openbot.plist"
+        "Library/LaunchAgents/io.github.hexstudio-tech.rustdot.plist"
     } else {
-        ".config/systemd/user/openbot.service"
+        ".config/systemd/user/rustdot.service"
     };
     Ok(home()?.join(place))
 }
 
 pub async fn autostart(dir: &Path) -> bool {
     if cfg!(windows) {
-        return run("reg", &["query", WINDOWS_KEY, "/v", "OpenBot"]).await.is_ok();
+        return run("reg", &["query", WINDOWS_KEY, "/v", "RustDot"]).await.is_ok();
     }
     // another instance, with other data, may be the one that starts
     let file = autostart_file().and_then(|file| Ok(fs::read_to_string(file)?));
-    file.is_ok_and(|text| text.contains(&*bin(dir, "openbot").to_string_lossy()))
+    file.is_ok_and(|text| text.contains(&*bin(dir, "rustdot").to_string_lossy()))
 }
 
 /// Starts a copy kept with the data: the original may be in the downloads, and get deleted.
 pub async fn set_autostart(dir: &Path, on: bool) -> Result<()> {
-    let program = bin(dir, "openbot");
+    let program = bin(dir, "rustdot");
     if on {
         install(dir)?;
     }
@@ -161,16 +172,16 @@ pub async fn set_autostart(dir: &Path, on: bool) -> Result<()> {
     if cfg!(windows) {
         return if on {
             let line = format!("\"{path}\" --background");
-            run("reg", &["add", WINDOWS_KEY, "/v", "OpenBot", "/t", "REG_SZ", "/d", &line, "/f"]).await
+            run("reg", &["add", WINDOWS_KEY, "/v", "RustDot", "/t", "REG_SZ", "/d", &line, "/f"]).await
         } else {
-            run("reg", &["delete", WINDOWS_KEY, "/v", "OpenBot", "/f"]).await
+            run("reg", &["delete", WINDOWS_KEY, "/v", "RustDot", "/f"]).await
         };
     }
     let file = autostart_file()?;
     let linux = cfg!(target_os = "linux");
     if !on {
         if linux {
-            run("systemctl", &["--user", "disable", "openbot"]).await?;
+            run("systemctl", &["--user", "disable", "rustdot"]).await?;
         }
         return Ok(fs::remove_file(file)?);
     }
@@ -181,16 +192,16 @@ pub async fn set_autostart(dir: &Path, on: bool) -> Result<()> {
         return Ok(()); // loaded at the next login
     }
     let path = path.replace('%', "%%").replace('"', "\\\"");
-    fs::write(&file, include_str!("../packaging/openbot.service").replace("PROGRAM", &path))?;
+    fs::write(&file, include_str!("../packaging/rustdot.service").replace("PROGRAM", &path))?;
     run("systemctl", &["--user", "daemon-reload"]).await?;
-    run("systemctl", &["--user", "enable", "openbot"]).await?;
+    run("systemctl", &["--user", "enable", "rustdot"]).await?;
     // without it the server would start only after someone logs in
     run("loginctl", &["enable-linger"]).await.context("si avvierà quando accedi al computer, non all'accensione")
 }
 
 /// Copies this program next to the data, unless what is there is newer.
 pub fn install(dir: &Path) -> Result<PathBuf> {
-    let (current, own) = (env::current_exe()?, bin(dir, "openbot"));
+    let (current, own) = (env::current_exe()?, bin(dir, "rustdot"));
     let installed = fs::read_to_string(dir.join("bin/version")).unwrap_or_default();
     if !own.exists() || !newer(&installed, env!("CARGO_PKG_VERSION")) {
         let bytes = fs::read(current)?;
@@ -202,7 +213,7 @@ pub fn install(dir: &Path) -> Result<PathBuf> {
 }
 
 fn install_bytes(dir: &Path, bytes: &[u8], version: &str) -> Result<()> {
-    replace(&bin(dir, "openbot"), bytes)?;
+    replace(&bin(dir, "rustdot"), bytes)?;
     Ok(fs::write(dir.join("bin/version"), version)?)
 }
 
@@ -211,7 +222,7 @@ fn newer(a: &str, b: &str) -> bool {
     parts(a) > parts(b)
 }
 
-const REPOSITORY: &str = "hexstudio-tech/OpenBot";
+const REPOSITORY: &str = "hexstudio-tech/RustDot";
 
 /// The latest published version, if newer than this one.
 pub async fn update_available(app: &App) -> Result<Option<String>> {
@@ -222,9 +233,9 @@ pub async fn update_available(app: &App) -> Result<Option<String>> {
 pub async fn update(app: &App) -> Result<()> {
     let version = update_available(app).await?.context("hai già l'ultima versione")?;
     let asset = match env::consts::OS {
-        "macos" => "openbot-macos-universal".to_string(),
-        "windows" => "openbot-windows-x86_64.exe".to_string(),
-        os => format!("openbot-{os}-{}", env::consts::ARCH),
+        "macos" => "rustdot-macos-universal".to_string(),
+        "windows" => "rustdot-windows-x86_64.exe".to_string(),
+        os => format!("rustdot-{os}-{}", env::consts::ARCH),
     };
     let bytes = download(app, REPOSITORY, &asset).await?;
     install_bytes(&app.dir, &bytes, version.trim_start_matches('v'))
@@ -232,7 +243,7 @@ pub async fn update(app: &App) -> Result<()> {
 
 async fn release(app: &App, repository: &str) -> Result<Value> {
     let url = format!("{}/repos/{repository}/releases/latest", app.endpoints.github);
-    let response = app.http.get(url).header("user-agent", "openbot").timeout(Duration::from_secs(20)).send().await?;
+    let response = app.http.get(url).header("user-agent", "rustdot").timeout(Duration::from_secs(20)).send().await?;
     Ok(response.error_for_status()?.json().await?)
 }
 

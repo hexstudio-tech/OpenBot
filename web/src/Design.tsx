@@ -53,7 +53,7 @@ export function Design({ title, design }: { title: string; design: unknown }) {
       <div className="max-h-[70dvh] overflow-auto overscroll-contain" tabIndex={0} role="group" aria-label={`Disegno: ${title}`}>
         <div className="mx-auto w-fit font-[Inter,system-ui,sans-serif]"><Element node={root as Node} /></div>
       </div>
-      <figcaption className="mt-2 text-sm text-muted">{title}. Lo trovi anche nel plugin OpenBot dentro Figma.</figcaption>
+      <figcaption className="mt-2 text-sm text-muted">{title}. Lo trovi anche nel plugin RustDot dentro Figma.</figcaption>
     </figure>
   )
 }

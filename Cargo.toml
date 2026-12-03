@@ -1,8 +1,8 @@
 [package]
-name = "openbot"
-version = "0.2.0"
+name = "rustdot"
+version = "0.3.0"
 edition = "2024"
-repository = "https://github.com/hexstudio-tech/OpenBot"
+repository = "https://github.com/hexstudio-tech/RustDot"
 
 [dependencies]
 anyhow = "1.0.105"

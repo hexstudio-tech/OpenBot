@@ -1,4 +1,5 @@
 pub mod basics;
+pub mod choice;
 mod figma;
 mod gokapi;
 pub mod google;
@@ -35,6 +36,9 @@ pub struct Tool {
     pub description: String,
     pub params: Value,
 }
+
+/// Actions that the owner can take from a result with one press: they can be undone with another.
+pub const REVERSIBLE: [&str; 1] = ["gmail_organize"];
 
 /// (name, description, type, required). A type of "a|b" is a choice, "[]" a list of strings.
 type Param = (&'static str, &'static str, &'static str, bool);

@@ -1,4 +1,4 @@
-// Inserts the screens drawn by OpenBot as native, editable layers.
+// Inserts the screens drawn by RustDot as native, editable layers.
 const STYLES = { 400: 'Regular', 500: 'Medium', 600: 'Semi Bold', 700: 'Bold' }
 const font = (weight) => ({ family: 'Inter', style: STYLES[Math.min(700, Math.max(400, Math.round((weight || 400) / 100) * 100))] })
 const paint = (hex) => [{ type: 'SOLID', color: { r: parseInt(hex.slice(1, 3), 16) / 255, g: parseInt(hex.slice(3, 5), 16) / 255, b: parseInt(hex.slice(5, 7), 16) / 255 } }]
@@ -56,7 +56,7 @@ const page = `
 </style>
 <form id="form"><label for="link">Collegamento del plugin</label>
   <input id="link" type="url" required placeholder="https://…/figma/…">
-  <small>Lo trovi in OpenBot, nella pagina Account, sotto Figma.</small>
+  <small>Lo trovi in RustDot, nella pagina Account, sotto Figma.</small>
   <button class="main">Mostra i disegni</button></form>
 <p id="status" role="status"></p><ul id="list"></ul>
 <script>
@@ -66,10 +66,10 @@ const page = `
     get('status').textContent = 'Carico i disegni…'; get('list').replaceChildren()
     try {
       const response = await fetch(get('link').value.trim())
-      if (!response.ok) throw new Error(response.status === 404 ? 'Il collegamento non è più valido: copialo di nuovo da OpenBot.' : 'OpenBot ha risposto ' + response.status)
+      if (!response.ok) throw new Error(response.status === 404 ? 'Il collegamento non è più valido: copialo di nuovo da RustDot.' : 'RustDot ha risposto ' + response.status)
       const designs = await response.json()
       send({ link: get('link').value.trim() })
-      get('status').textContent = designs.length ? 'Scegli cosa inserire nella pagina.' : 'Non ci sono ancora disegni: chiedine uno a OpenBot.'
+      get('status').textContent = designs.length ? 'Scegli cosa inserire nella pagina.' : 'Non ci sono ancora disegni: chiedine uno a RustDot.'
       for (const item of designs) {
         const row = document.createElement('li'), button = document.createElement('button')
         button.textContent = item.title + ' · ' + new Date(item.created_at * 1000).toLocaleDateString('it-IT')
@@ -77,7 +77,7 @@ const page = `
         row.append(button); get('list').append(row)
       }
     } catch (e) {
-      get('status').textContent = e instanceof TypeError ? 'OpenBot non risponde. Controlla che sia acceso.' : e.message
+      get('status').textContent = e instanceof TypeError ? 'RustDot non risponde. Controlla che sia acceso.' : e.message
     }
   }
   get('form').onsubmit = (e) => { e.preventDefault(); load() }

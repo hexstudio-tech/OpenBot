@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
+import { Actions } from './Actions'
 import { Composer } from './Composer'
 import { api, type Automation, type Item, type Lists, useData, useDraft, when, whenFull } from './lib'
+import { PlanNote } from './Model'
 import { type BlockId, usePrefs } from './prefs'
 import { Slip } from './Slip'
 import { buttonLink, link } from './ui'
@@ -71,7 +73,7 @@ export function Home({ lists }: { lists: Lists }) {
       <section key="new">
         <h1 className={`mb-3 font-bold ${lists.pending.length ? 'text-lg' : 'text-2xl md:text-3xl'}`}>Che cosa deve fare {prefs.name}?</h1>
         {lists.ready ? (
-          <Composer label="Nuovo incarico" placeholder="Per esempio: rispondi a Marta e proponi giovedì alle 15…" action="Affida l’incarico" text={text} setText={setText} onSend={start} />
+          <><Composer label="Nuovo incarico" placeholder="Per esempio: rispondi a Marta e proponi giovedì alle 15…" action="Affida l’incarico" text={text} setText={setText} onSend={start} /><PlanNote /></>
         ) : (
           <div className="rounded-lg border border-line bg-paper p-4">
             <p>Prima serve un modello: è il programma che legge le tue richieste e decide come portarle a termine.</p>
@@ -80,6 +82,7 @@ export function Home({ lists }: { lists: Lists }) {
         )}
       </section>
     ),
+    actions: <Actions key="actions" />,
     shortcuts: lists.ready && ideas.length > 0 && (
       <section key="shortcuts">
         <h2 className="mb-1 font-semibold">{prefs.shortcuts.length ? 'Scorciatoie' : 'Per esempio'}</h2>

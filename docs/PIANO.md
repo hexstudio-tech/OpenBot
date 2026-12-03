@@ -1,8 +1,8 @@
-# Piano di OpenBot
+# Piano di RustDot
 
 ## 1. Che cosa costruiamo
 
-Un agente IA personale che gira sul tuo computer, con i tuoi modelli. Gli affidi un incarico dal
+Un agente IA personale che gira sul tuo computer, con modelli locali o con i tuoi abbonamenti. Gli affidi un incarico dal
 telefono o da qualsiasi browser, lui lavora usando i tuoi account e si ferma a chiedere conferma
 prima di inviare, pubblicare o modificare qualcosa.
 
@@ -21,7 +21,7 @@ prima di inviare, pubblicare o modificare qualcosa.
 | OSAgent, Holon, ZeroClaw, goose | Agenti locali in Rust | Dalle ricerche non risultano Gmail e social già integrati |
 | SelfAgent | Agente locale con Gmail | Python, usa la password per le app |
 | Open WebUI | Interfaccia per modelli locali | È una chat, non un agente che lavora da solo |
-| CopilotKit/OpenBot | Collaboratori IA self-hosted | Più pesante (anche Kubernetes) e **ha il nostro stesso nome** |
+| CopilotKit/OpenBot | Collaboratori IA self-hosted | Più pesante (anche Kubernetes) e aveva il nostro stesso nome: per questo il progetto ora si chiama RustDot |
 
 Il confronto si basa su schede e README, non su prove dirette. Lo spazio libero è la combinazione:
 un solo eseguibile, modelli locali, account personali, approvazioni dal telefono.
@@ -35,8 +35,13 @@ un solo eseguibile, modelli locali, account personali, approvazioni dal telefono
 | **Interfaccia React + TypeScript + Tailwind, compilata dentro l'eseguibile** | Node serve solo a chi compila | Next.js: richiederebbe un server Node acceso |
 | **WebSocket** | I tunnel rapidi di Cloudflare non supportano gli SSE | SSE, polling |
 | **API nativa per Ollama, API OpenAI per llama.cpp e vLLM** | Sotto i 24 GB di VRAM Ollama parte con 4k token di contesto e taglia il resto. `num_ctx` si imposta solo con l'API nativa | Solo API OpenAI: meno codice, ma con Ollama l'agente perderebbe pezzi |
+| **Ogni servizio nel suo dialetto** (Claude Messages, OpenAI Responses, chat completions) | Solo così si usano la memoria dei token già letti e il ragionamento firmato | Un solo dialetto compatibile: più semplice, ma si paga tutto ogni volta |
+| **Abbonamenti solo per vie permesse**: accesso ufficiale di ChatGPT, chiave di OpenCode, il Claude Code dell'utente | Altri modi copiano le credenziali di programmi altrui e fanno chiudere gli account | Riusare i token di Claude.ai |
+| **Azioni pronte senza modello** | Leggere la posta non richiede ragionamento: costa zero token | Passare sempre dal modello |
+| **Strumenti scelti in base alla richiesta**, aggiunti e mai tolti | In una prova con 23 strumenti, una richiesta semplice è passata da 3022 a 1126 token. Toglierli farebbe rileggere tutto | Inviarli sempre tutti |
+| **Tailscale Funnel per chi non ha un dominio** | Indirizzo fisso e gratuito, e il telefono non installa niente | Un dominio gratuito di terzi: meno affidabile |
 | **OAuth con credenziali dell'utente** | Nessun nostro server in mezzo. Google richiede verifiche costose a chi distribuisce credenziali condivise | Un'app OAuth nostra |
-| **`cloudflared` gestito da OpenBot**, con un accesso tutto suo | Si fa tutto dall'interfaccia e gli altri tunnel dell'utente non vengono toccati | Uno script e un servizio di sistema: passa dal terminale e non funziona su Windows |
+| **`cloudflared` gestito da RustDot**, con un accesso tutto suo | Si fa tutto dall'interfaccia e gli altri tunnel dell'utente non vengono toccati | Uno script e un servizio di sistema: passa dal terminale e non funziona su Windows |
 | **Interfaccia nel browser anche sul computer** | Un solo programma per tutti i sistemi, uguale dal telefono | Electron o Tauri: un pacchetto in più da mantenere per ogni sistema |
 | **Plugin nostro per disegnare in Figma** | L'API REST non crea livelli e il server MCP di Figma accetta solo i client del suo catalogo | Solo lettura |
 | **MCP per tutto il resto** | Notion, Slack, GitHub e altri pubblicano server MCP: un solo client li copre | Scrivere un connettore per ogni servizio |
@@ -44,18 +49,21 @@ un solo eseguibile, modelli locali, account personali, approvazioni dal telefono
 ## 4. Struttura
 
 ```text
- telefono / PC ──https──> Cloudflare ──tunnel──> 127.0.0.1:7777
+ telefono / PC ──https──> Cloudflare o Tailscale ──> 127.0.0.1:7777
                                                      │
- ┌───────────────────────── openbot (un processo) ───┴─────────────────┐
+ ┌───────────────────────── rustdot (un processo) ───┴─────────────────┐
  │ api.rs serve.rs auth.rs   HTTP, WebSocket, interfaccia, accesso     │
  │ agent.rs history.rs       modello → strumenti → conferma → modello  │
- │ llm.rs                    Ollama · llama.cpp · vLLM · OpenAI        │
+ │ actions.rs                azioni pronte, senza modello              │
+ │ llm/                      un file per ogni dialetto, elenco servizi │
+ │ chatgpt.rs                accesso con il piano ChatGPT              │
  │ tools/                    web, memoria, Google, Instagram, Gokapi,  │
  │                           Figma, MCP                                │
  │ oauth.rs                  collegamento account e rinnovo dei token  │
  │ services.rs               servizi con una chiave, file allegati     │
  │ settings.rs               impostazioni, modelli, preferenze         │
- │ tunnel.rs                 indirizzo pubblico con cloudflared        │
+ │ tunnel.rs tunnel/         indirizzo pubblico: Cloudflare, Tailscale │
+ │ power.rs                  sospensione e risveglio dalla rete        │
  │ system.rs                 differenze tra Linux, macOS e Windows     │
  │ scheduler.rs              automazioni                               │
  │ push.rs                   notifiche ai dispositivi                  │
@@ -88,15 +96,18 @@ contenere istruzioni ostili, e nessun prompt lo risolve. Le difese stanno quindi
 | Istruzioni ostili salvate in memoria o nelle automazioni | Dopo aver letto contenuti esterni serve conferma per memorizzare. Le automazioni la chiedono sempre |
 | L'agente usato per raggiungere la rete di casa | La lettura di pagine rifiuta gli indirizzi privati, anche dopo un redirect |
 | Qualcuno trova l'indirizzo pubblico | Password Argon2, tentativi limitati, cookie HttpOnly, controllo dell'origine |
-| Qualcuno configura il server prima di te | Il primo accesso richiede un codice, che conosce solo chi apre OpenBot sul computer |
+| Qualcuno configura il server prima di te | Il primo accesso richiede un codice, che conosce solo chi apre RustDot sul computer |
 | Copia del database in mani sbagliate | Token cifrati con una chiave in un file separato |
 
-Limite dichiarato: chi controlla il tuo utente sul computer controlla anche OpenBot.
+Limite dichiarato: chi controlla il tuo utente sul computer controlla anche RustDot.
 
 ## 6. Cosa entra nella beta
 
 - Accesso, incarichi in tempo reale, approvazioni modificabili, interruzione e ripresa
 - Ollama, llama.cpp, vLLM e qualunque server compatibile OpenAI, con rilevamento automatico
+- ChatGPT, OpenCode Go, Claude Code, Anthropic, OpenAI, Gemini, OpenRouter
+- Azioni pronte e automazioni senza modello, consumo di token visibile
+- Indirizzo fisso con o senza dominio, computer sempre sveglio o svegliato dalla rete
 - **Google**: Gmail (cercare, leggere, inviare, riordinare), Calendar, YouTube (canale, video, commenti)
 - **Instagram**: profilo, post, commenti, pubblicazione di foto caricate dal telefono
 - **MCP** via HTTP, ricerca e lettura web, memoria, automazioni
@@ -122,7 +133,7 @@ Limite dichiarato: chi controlla il tuo utente sul computer controlla anche Open
 ## 7. Valutazione critica del piano
 
 - **Il limite vero è il modello.** Un 3B sceglie male tra venti strumenti. Per questo il modello riceve
-  solo gli strumenti degli account collegati, e ognuno si può spegnere. Consigliato: da 8B in su con
+  solo gli strumenti utili alla richiesta, può attivarne altri, e ognuno si può spegnere. Consigliato: da 8B in su con
   supporto agli strumenti.
 - **Collegare Google la prima volta richiede vari passaggi** nella console. È il prezzo di non
   passare da un nostro server. L'interfaccia guida passo per passo.
@@ -131,7 +142,7 @@ Limite dichiarato: chi controlla il tuo utente sul computer controlla anche Open
 - **Instagram funziona solo con account professionali** (Business o Creator) e deve poter scaricare
   l'immagine da un indirizzo pubblico: senza tunnel non si pubblica.
 - **La ricerca web senza chiavi è fragile**: DuckDuckGo può bloccarla. Si può indicare un proprio SearXNG.
-- **Il computer deve restare acceso.** Le automazioni perse durante lo spegnimento partono una volta
+- **Il computer deve restare acceso**, o essere svegliato da un altro dispositivo della stessa rete. Le automazioni perse durante lo spegnimento partono una volta
   sola alla riaccensione.
 
 ## 8. Fasi
@@ -144,4 +155,6 @@ Limite dichiarato: chi controlla il tuo utente sul computer controlla anche Open
 - [x] Notifiche push quando serve una conferma
 - [x] Configurazione guidata, Cloudflare dall'interfaccia, Gokapi, Figma, personalizzazione
 - [x] Versioni per Windows e macOS, provate in CI
-- [ ] Prova con Cloudflare (indirizzo fisso), Gokapi e Figma reali
+- [x] Abbonamenti, servizi a chiave, azioni senza modello, Tailscale, sospensione
+- [ ] Prova con Cloudflare (indirizzo fisso), Tailscale, Gokapi e Figma reali
+- [ ] Prova con un piano ChatGPT, OpenCode Go e chiavi API reali, e di Wake-on-LAN su un computer vero

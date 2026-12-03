@@ -49,37 +49,37 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           cargo build --release --locked
-          mkdir out && cp target/release/openbot out/openbot-${{ matrix.name }}
-          tar -C target/release -czf out/openbot-${{ matrix.name }}.tar.gz openbot
-          DISPLAY=:0 scripts/smoke.sh ~/.local/share/openbot sh -c 'target/release/openbot > /dev/null 2>&1 &'
+          mkdir out && cp target/release/rustdot out/rustdot-${{ matrix.name }}
+          tar -C target/release -czf out/rustdot-${{ matrix.name }}.tar.gz rustdot
+          DISPLAY=:0 scripts/smoke.sh ~/.local/share/rustdot sh -c 'target/release/rustdot > /dev/null 2>&1 &'
       - name: Windows
         if: runner.os == 'Windows'
         env:
           RUSTFLAGS: -C target-feature=+crt-static # nothing else to install
         run: |
           cargo build --release --locked
-          mkdir out && cp target/release/openbot.exe out/openbot-windows-x86_64.exe
-          scripts/smoke.sh "$(cygpath -u "$LOCALAPPDATA")/OpenBot" powershell -Command 'Start-Process out\openbot-windows-x86_64.exe'
+          mkdir out && cp target/release/rustdot.exe out/rustdot-windows-x86_64.exe
+          scripts/smoke.sh "$(cygpath -u "$LOCALAPPDATA")/RustDot" powershell -Command 'Start-Process out\rustdot-windows-x86_64.exe'
       - name: macOS
         if: runner.os == 'macOS'
         run: |
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
           cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
           mkdir out
-          lipo -create -output out/openbot-macos-universal target/{aarch64,x86_64}-apple-darwin/release/openbot
-          app=out/OpenBot.app/Contents
+          lipo -create -output out/rustdot-macos-universal target/{aarch64,x86_64}-apple-darwin/release/rustdot
+          app=out/RustDot.app/Contents
           mkdir -p $app/MacOS $app/Resources
-          cp out/openbot-macos-universal $app/MacOS/OpenBot
+          cp out/rustdot-macos-universal $app/MacOS/RustDot
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           sed "s/VERSION/$version/" packaging/Info.plist > $app/Info.plist
-          sips -s format icns web/public/icon-512.png --out $app/Resources/OpenBot.icns
+          sips -s format icns web/public/icon-512.png --out $app/Resources/RustDot.icns
           # without a paid certificate: Apple Silicon only needs a signature to exist
-          codesign --force --sign - out/openbot-macos-universal
-          codesign --force --sign - out/OpenBot.app
-          codesign --verify --strict out/OpenBot.app
-          ditto -c -k --keepParent out/OpenBot.app out/OpenBot-macos.zip
-          scripts/smoke.sh "$HOME/Library/Application Support/OpenBot" open out/OpenBot.app
-          rm -r out/OpenBot.app
+          codesign --force --sign - out/rustdot-macos-universal
+          codesign --force --sign - out/RustDot.app
+          codesign --verify --strict out/RustDot.app
+          ditto -c -k --keepParent out/RustDot.app out/RustDot-macos.zip
+          scripts/smoke.sh "$HOME/Library/Application Support/RustDot" open out/RustDot.app
+          rm -r out/RustDot.app
       - uses: actions/upload-artifact@v4
         with: { name: '${{ matrix.name }}', path: out, if-no-files-found: error }
 
@@ -97,4 +97,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-          gh release create "$GITHUB_REF_NAME" out/* --title "OpenBot ${GITHUB_REF_NAME#v}" --generate-notes
+          gh release create "$GITHUB_REF_NAME" out/* --title "RustDot ${GITHUB_REF_NAME#v}" --generate-notes

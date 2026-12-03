@@ -1,4 +1,4 @@
-use crate::{agent, app::Shared, oauth};
+use crate::{actions, agent, app::Shared, oauth};
 use anyhow::{Context, Result};
 use chrono::Local;
 use croner::Cron;
@@ -31,10 +31,20 @@ pub async fn run(app: Shared) {
 }
 
 /// Runs missed while the computer was off start once, not once per missed time.
-fn start_due(app: &Shared) -> Result<()> {
+pub fn start_due(app: &Shared) -> Result<()> {
     for automation in app.db.rows("SELECT * FROM automations WHERE enabled AND next_run <= unixepoch()", [])? {
         if let Err(error) = start(app, &automation) {
-            eprintln!("automazione {}: {error:#}", automation["title"]);
+            // otherwise nobody would know why it stopped; once is enough
+            app.db.exec(
+                "DELETE FROM conversations WHERE automation_id = ? AND status = 'error'
+                   AND NOT EXISTS (SELECT 1 FROM messages WHERE conversation_id = conversations.id)",
+                [automation["id"].as_i64()],
+            )?;
+            app.db.exec(
+                "INSERT INTO conversations (title, automation_id, status, error) VALUES (?, ?, 'error', ?)",
+                (automation["title"].as_str(), automation["id"].as_i64(), format!("{error:#}")),
+            )?;
+            app.changed(None);
         }
     }
     Ok(())
@@ -48,6 +58,17 @@ pub fn start(app: &Shared, automation: &Value) -> Result<i64> {
         "UPDATE automations SET last_run = unixepoch(), next_run = ? WHERE id = ?",
         (next_run(text("cron")).ok(), id),
     )?;
+    if !text("action").is_empty() {
+        // earlier times when there was nothing new would fill the list
+        app.db.exec(
+            "DELETE FROM conversations WHERE automation_id = ? AND status = 'idle'
+               AND EXISTS (SELECT 1 FROM tool_calls WHERE conversation_id = conversations.id)
+               AND NOT EXISTS (SELECT 1 FROM tool_calls WHERE conversation_id = conversations.id AND result NOT LIKE 'Nessun%')
+               AND (SELECT COUNT(*) FROM messages WHERE conversation_id = conversations.id) = 2",
+            [id],
+        )?;
+        return actions::start(app, text("action"), Some(text("title")), text("prompt"), Some(id));
+    }
     agent::create(app, text("title"), text("prompt"), &[], Some(id))
 }
 

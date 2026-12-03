@@ -1,17 +1,19 @@
 import { useRef, useState } from 'react'
+import type { Action } from './Actions'
 import { api, type Automation, DAYS, describeCron, parseCron, type Schedule, toCron, useAction, useData, whenFull } from './lib'
 import { Button, Field, input, Page, Problem } from './ui'
 
-type Draft = { id?: number; title: string; prompt: string; enabled: boolean; schedule: Schedule }
+type Draft = { id?: number; title: string; prompt: string; action: string; enabled: boolean; schedule: Schedule }
 
-const blank: Draft = { title: '', prompt: '', enabled: true, schedule: parseCron('0 8 * * *') }
+const blank: Draft = { title: '', prompt: '', action: '', enabled: true, schedule: parseCron('0 8 * * *') }
 
 function Form({ draft, setDraft, onCancel, onDone }: { draft: Draft; setDraft: (d: Draft) => void; onCancel: () => void; onDone: () => void }) {
   const { busy, error, run } = useAction()
   const { schedule } = draft
+  const { data: actions } = useData<Action[]>('/api/actions', () => false)
   const change = (part: Partial<Schedule>) => setDraft({ ...draft, schedule: { ...schedule, ...part } })
   const save = async () => {
-    const body = { title: draft.title, prompt: draft.prompt, enabled: draft.enabled, cron: toCron(schedule) }
+    const body = { title: draft.title, prompt: draft.prompt, action: draft.action, enabled: draft.enabled, cron: toCron(schedule) }
     if (await run(() => (draft.id ? api('PUT', `/api/automations/${draft.id}`, body) : api('POST', '/api/automations', body)))) onDone()
   }
   return (
@@ -20,8 +22,19 @@ function Form({ draft, setDraft, onCancel, onDone }: { draft: Draft; setDraft: (
       <Field label="Titolo">
         {(p) => <input {...p} required className={input} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />}
       </Field>
-      <Field label="Istruzioni" hint="Scrivile come un incarico completo: ogni volta OpenBot parte da zero.">
-        {(p) => <textarea {...p} required rows={5} className={input} value={draft.prompt} onChange={(e) => setDraft({ ...draft, prompt: e.target.value })} />}
+      {(!!actions?.length || draft.action) && (
+        <Field label="Comincia da" hint={draft.action ? 'RustDot legge questi dati senza usare il modello.' : undefined}>
+          {(p) => (
+            <select {...p} className={input} value={draft.action} onChange={(e) => setDraft({ ...draft, action: e.target.value })}>
+              <option value="">Solo le istruzioni</option>
+              {draft.action && !actions?.some((a) => a.id === draft.action) && <option value={draft.action}>Account da ricollegare</option>}
+              {actions?.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+            </select>
+          )}
+        </Field>
+      )}
+      <Field label={draft.action ? 'Istruzioni (facoltative)' : 'Istruzioni'} hint={draft.action ? 'Vuote, ricevi i dati così come sono e non spendi token. Altrimenti il modello parte solo se c’è qualcosa di nuovo.' : 'Scrivile come un incarico completo: ogni volta RustDot parte da zero.'}>
+        {(p) => <textarea {...p} required={!draft.action} rows={5} className={input} value={draft.prompt} onChange={(e) => setDraft({ ...draft, prompt: e.target.value })} />}
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Frequenza">
@@ -94,7 +107,7 @@ export function Automations() {
               <h2 className="text-lg font-bold wrap-anywhere">{a.title}</h2>
               <p>{describeCron(a.cron)}</p>
               <p className="text-sm text-muted">{a.enabled ? a.next_run && `Prossima: ${whenFull(a.next_run)}` : 'In pausa'}</p>
-              <p className="mt-2 line-clamp-3 whitespace-pre-wrap wrap-anywhere text-muted">{a.prompt}</p>
+              <p className="mt-2 line-clamp-3 whitespace-pre-wrap wrap-anywhere text-muted">{a.prompt || 'Senza modello'}</p>
               <div className="mt-3 -ml-4 flex flex-wrap">
                 <Button look="quiet" disabled={action.busy} onClick={() => action.run(async () => {
                   const { id } = await api<{ id: number }>('POST', `/api/automations/${a.id}/run`)

@@ -20,7 +20,9 @@ use std::{
     time::Duration,
 };
 
+mod away;
 mod connections;
+mod models;
 
 #[derive(Default)]
 struct Fake {
@@ -28,6 +30,8 @@ struct Fake {
     script: Mutex<VecDeque<Value>>,
     /// Everything received: "METHOD /path?query" and body.
     log: Mutex<Vec<(String, String)>>,
+    /// An inbox without new messages.
+    empty: std::sync::atomic::AtomicBool,
 }
 
 impl Fake {
@@ -65,6 +69,7 @@ async fn fake(State(fake): State<Arc<Fake>>, method: Method, uri: Uri, body: Byt
         }
         "/token" => json!({ "access_token": "nuovo", "refresh_token": "r", "expires_in": 3600 }),
         "/userinfo" => json!({ "sub": "1", "email": "io@x.it" }),
+        "/gmail/messages" if fake.empty.load(std::sync::atomic::Ordering::Relaxed) => json!({}),
         "/gmail/messages" => json!({ "messages": [{ "id": "m1" }] }),
         "/gmail/messages/m1" => mail("m1"),
         "/ig/me" => json!({ "user_id": 77, "username": "bottega" }),
@@ -133,6 +138,8 @@ fn open(dir: &std::path::Path, fake: &str) -> Shared {
             instagram_oauth: at("/igo"),
             instagram: at("/ig"),
             figma: at("/figma"),
+            openai_auth: at("/openai"),
+            models: at("/models"),
             ..Default::default()
         },
     )
@@ -143,7 +150,7 @@ impl Bench {
     async fn new() -> Self {
         let fake_state = Arc::new(Fake::default());
         let fake_url = listen(Router::new().fallback(fake).with_state(fake_state.clone())).await;
-        let dir = std::env::temp_dir().join(format!("openbot-test-{}", crate::app::random_token()));
+        let dir = std::env::temp_dir().join(format!("rustdot-test-{}", crate::app::random_token()));
         let app = open(&dir, &fake_url);
         let url = listen(api::router(app.clone())).await;
         let http = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();

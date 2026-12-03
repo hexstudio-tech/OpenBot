@@ -1,5 +1,5 @@
 [Unit]
-Description=OpenBot
+Description=RustDot
 
 [Service]
 ExecStart="PROGRAM" --service

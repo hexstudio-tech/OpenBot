@@ -3,7 +3,9 @@ use crate::{
     End,
     api::{ApiError, ApiResult, clean_url},
     app::Shared,
-    llm, system,
+    chatgpt,
+    llm::{self, services},
+    power, system,
 };
 use axum::{
     Json,
@@ -14,7 +16,8 @@ use serde_json::{Value, json};
 
 pub async fn read(State(app): State<Shared>) -> ApiResult {
     let model = app.model()?.map(|m| {
-        json!({ "kind": m.kind, "url": m.url, "model": m.model, "context": m.context, "has_key": !m.api_key.is_empty() })
+        json!({ "kind": m.kind, "url": m.url, "model": m.model, "context": m.context, "service": m.service,
+            "effort": m.effort, "thinking": m.thinking, "mac": m.mac })
     });
     Ok(Json(json!({
         "model": model,
@@ -39,15 +42,29 @@ pub async fn save(State(app): State<Shared>, Json(s): Json<Settings>) -> ApiResu
 }
 
 pub async fn save_model(State(app): State<Shared>, Json(mut m): Json<llm::ModelConfig>) -> ApiResult {
-    m.url = model_url(&m.url)?;
-    if m.model.is_empty() || !matches!(m.kind.as_str(), "ollama" | "openai") {
+    if m.service.is_empty() {
+        m.url = model_url(&m.url)?;
+    } else {
+        services::complete(&app, &mut m)?;
+    }
+    let known =
+        if m.service.is_empty() { &["ollama", "openai"][..] } else { &["openai", "responses", "anthropic", "program"] };
+    // a name that starts with a dash would be an option for Claude Code
+    if m.model.trim().is_empty() || m.model.starts_with('-') || !known.contains(&m.kind.as_str()) {
         return Err(ApiError::bad("Scegli un modello"));
+    }
+    if !matches!(m.effort.as_str(), "" | "low" | "medium" | "high") {
+        return Err(ApiError::bad("Livello di ragionamento sconosciuto"));
     }
     if !(2048..=2_000_000).contains(&m.context) {
         return Err(ApiError::bad("Il contesto deve essere di almeno 2048 token"));
     }
+    if !m.mac.is_empty() {
+        power::parse_mac(&m.mac)?;
+    }
     // the page never receives the key, so an empty one means "the same", but only for the same server
     if m.api_key.is_empty()
+        && m.service.is_empty()
         && let Some(old) = app.model()?.filter(|o| o.url == m.url)
     {
         m.api_key = old.api_key;
@@ -107,7 +124,10 @@ pub async fn models(State(app): State<Shared>, Json(s): Json<Server>) -> ApiResu
     if !s.url.trim().is_empty() {
         let url = model_url(&s.url)?;
         let found = llm::detect(&app.http, &url, &s.api_key).await;
-        let found = found.ok_or_else(|| ApiError::bad(format!("Nessun server di modelli risponde su {url}")))?;
+        let mut found = found.ok_or_else(|| ApiError::bad(format!("Nessun server di modelli risponde su {url}")))?;
+        if let Some(ip) = power::home_address(&url) {
+            (found["home"], found["mac"]) = (json!(true), json!(power::find_mac(ip).await.unwrap_or_default()));
+        }
         return Ok(Json(json!([found])));
     }
     let ports = [11434, 8080, 8000];
@@ -116,6 +136,62 @@ pub async fn models(State(app): State<Shared>, Json(s): Json<Server>) -> ApiResu
         async move { llm::detect(http, &format!("http://127.0.0.1:{p}"), "").await }
     }));
     Ok(Json(json!(found.await.into_iter().flatten().collect::<Vec<_>>())))
+}
+
+/// Services on other people's computers, and which of them are ready.
+pub async fn cloud(State(app): State<Shared>) -> ApiResult {
+    Ok(Json(services::list(&app).await?))
+}
+
+pub async fn cloud_models(State(app): State<Shared>, Path(id): Path<String>) -> ApiResult {
+    let key = services::key(&app, &id)?;
+    Ok(Json(json!(services::models(&app, &id, &key).await?)))
+}
+
+#[derive(Deserialize)]
+pub struct Key {
+    key: String,
+}
+
+/// Saved only if it works.
+pub async fn cloud_key(State(app): State<Shared>, Path(id): Path<String>, Json(body): Json<Key>) -> ApiResult {
+    let key = body.key.trim();
+    if key.is_empty() || !key.chars().all(|c| c.is_ascii_graphic()) || matches!(id.as_str(), "chatgpt" | "claude") {
+        return Err(ApiError::bad("Incolla la chiave così come te la mostra il servizio"));
+    }
+    let models = services::models(&app, &id, key).await?;
+    services::save_key(&app, &id, key)?;
+    // the model in use must not go on with the old one
+    if let Some(mut m) = app.model()?.filter(|m| m.service == id) {
+        m.api_key = key.to_string();
+        app.db.set_setting("model", &app.db.encrypt(&serde_json::to_string(&m)?)?)?;
+    }
+    app.changed(None);
+    Ok(Json(json!(models)))
+}
+
+pub async fn cloud_remove(State(app): State<Shared>, Path(id): Path<String>) -> ApiResult {
+    if id == "chatgpt" {
+        chatgpt::logout(&app).await?;
+    } else {
+        services::save_key(&app, &id, "")?;
+    }
+    if app.model()?.is_some_and(|m| m.service == id) {
+        app.db.exec("DELETE FROM settings WHERE key = 'model'", [])?;
+    }
+    app.changed(None);
+    Ok(Json(Value::Null))
+}
+
+/// Tokens of the last 30 days. Deleted conversations are not counted.
+pub async fn usage(State(app): State<Shared>) -> ApiResult {
+    let rows = app.db.rows(
+        "SELECT model, SUM(input) AS input, SUM(output) AS output, SUM(cached) AS cached, COUNT(*) AS requests
+         FROM messages WHERE model IS NOT NULL AND created_at > unixepoch() - 30 * 86400
+         GROUP BY model ORDER BY SUM(input) DESC",
+        [],
+    )?;
+    Ok(Json(json!(rows)))
 }
 
 pub async fn delete_memory(State(app): State<Shared>, Path(id): Path<i64>) -> ApiResult {
@@ -147,17 +223,25 @@ pub async fn system(State(app): State<Shared>) -> ApiResult {
     Ok(Json(json!({
         "version": env!("CARGO_PKG_VERSION"),
         "autostart": system::autostart(&app.dir).await,
+        "awake": power::is_awake(&app),
         "data": app.dir,
     })))
 }
 
 #[derive(Deserialize)]
-pub struct Autostart {
-    autostart: bool,
+pub struct Choices {
+    autostart: Option<bool>,
+    awake: Option<bool>,
 }
 
-pub async fn set_autostart(State(app): State<Shared>, Json(body): Json<Autostart>) -> ApiResult {
-    system::set_autostart(&app.dir, body.autostart).await?;
+pub async fn set_system(State(app): State<Shared>, Json(body): Json<Choices>) -> ApiResult {
+    if let Some(on) = body.autostart {
+        system::set_autostart(&app.dir, on).await?;
+    }
+    if let Some(on) = body.awake {
+        power::keep_awake(&app, on).await?;
+        app.db.set_setting("awake", if on { "1" } else { "0" })?;
+    }
     Ok(Json(Value::Null))
 }
 

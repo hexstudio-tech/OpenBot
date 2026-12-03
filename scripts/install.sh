@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Per chi compila dal sorgente su Linux: compila OpenBot e lo avvia come servizio. Rieseguilo per aggiornare.
+# Per chi compila dal sorgente su Linux: compila RustDot e lo avvia come servizio. Rieseguilo per aggiornare.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -9,7 +9,7 @@ done
 
 (cd web && npm ci && npm run build)
 cargo build --release
-target/release/openbot autostart
-systemctl --user restart openbot
+target/release/rustdot autostart
+systemctl --user restart rustdot
 sleep 1
-journalctl --user -u openbot -n 4 --no-pager -o cat
+journalctl --user -u rustdot -n 4 --no-pager -o cat
