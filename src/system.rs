@@ -199,6 +199,62 @@ pub async fn set_autostart(dir: &Path, on: bool) -> Result<()> {
     run("loginctl", &["enable-linger"]).await.context("si avvierà quando accedi al computer, non all'accensione")
 }
 
+/// Adds the copy kept with the data to the Start menu or to the desktop's list of apps. On macOS the
+/// app the owner downloaded already appears there.
+pub async fn add_to_menu(dir: &Path) -> Result<()> {
+    let program = bin(dir, "rustdot");
+    if cfg!(target_os = "macos") || !program.exists() {
+        return Ok(());
+    }
+    if cfg!(windows) {
+        let menu = PathBuf::from(env::var_os("APPDATA").context("manca APPDATA")?);
+        let link = menu.join(r"Microsoft\Windows\Start Menu\Programs\RustDot.lnk");
+        if link.exists() {
+            return Ok(());
+        }
+        // the paths travel outside the script, so no character in them can change it
+        let script = "$ErrorActionPreference = 'Stop'; \
+            $s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:RUSTDOT_LINK); \
+            $s.TargetPath = $env:RUSTDOT_PROGRAM; $s.Save()";
+        let mut powershell = command("powershell");
+        powershell.args(["-NoProfile", "-NonInteractive", "-Command", script]);
+        let output = powershell.env("RUSTDOT_LINK", &link).env("RUSTDOT_PROGRAM", program).output().await?;
+        if !output.status.success() {
+            bail!("{}", String::from_utf8_lossy(&output.stderr).trim());
+        }
+        return Ok(());
+    }
+    let data = env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|path| path.is_absolute());
+    let menu = data.map_or_else(|| Ok(home()?.join(".local/share")), anyhow::Ok)?.join("applications");
+    let (file, icon) = (menu.join("rustdot.desktop"), dir.join("icon.png"));
+    let entry = menu_entry(&program, &icon);
+    let line = entry.lines().find(|line| line.starts_with("Exec=")).unwrap_or_default();
+    // an entry that works may have been changed by the owner
+    if icon.exists() && fs::read_to_string(&file).is_ok_and(|text| text.lines().any(|l| l == line)) {
+        return Ok(());
+    }
+    fs::create_dir_all(menu)?;
+    fs::write(icon, include_bytes!("../web/public/icon-512.png"))?;
+    Ok(fs::write(file, entry)?)
+}
+
+pub fn menu_entry(program: &Path, icon: &Path) -> String {
+    let mut quoted = String::new();
+    for c in program.to_string_lossy().chars() {
+        // quoted once for the command and once for the file
+        match c {
+            '%' => quoted.push_str("%%"),
+            '\\' => quoted.push_str(r"\\\\"),
+            '"' | '`' | '$' => quoted.extend(['\\', '\\', c]),
+            _ => quoted.push(c),
+        }
+    }
+    let icon = icon.to_string_lossy().replace('\\', r"\\");
+    include_str!("../packaging/rustdot.desktop")
+        .replace("PROGRAM", &quoted)
+        .replace("Icon=ICON", &format!("Icon={icon}"))
+}
+
 /// Copies this program next to the data, unless what is there is newer.
 pub fn install(dir: &Path) -> Result<PathBuf> {
     let (current, own) = (env::current_exe()?, bin(dir, "rustdot"));

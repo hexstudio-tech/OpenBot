@@ -14,6 +14,11 @@ send() { curl -fsS -b "$jar" -c "$jar" -X "$1" "$url$2" -H 'content-type: applic
 "$@"
 up; echo "si apre"
 test -f "$own"; echo "copia accanto ai dati"
+case "$(uname)" in
+  Linux) menu=~/.local/share/applications/rustdot.desktop; grep -qF "Exec=\"$own\"" "$menu"; echo "voce nel menù" ;;
+  Darwin) ;;
+  *) test -f "$(cygpath -u "$APPDATA")/Microsoft/Windows/Start Menu/Programs/RustDot.lnk"; echo "voce nel menù Start" ;;
+esac
 curl -fs "$url/" | grep -q '<div id="root">'; echo "interfaccia inclusa"
 
 code=$("$own" reset-password | sed -n '1s/.*code=//p' | tr -d '\r')

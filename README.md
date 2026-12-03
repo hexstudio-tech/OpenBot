@@ -45,6 +45,8 @@ Scarica il file per il tuo sistema dall'[ultima versione](https://github.com/hex
 L'avviso di macOS e Windows compare perché i programmi non sono firmati con un certificato a pagamento. I file
 sono compilati da GitHub a partire da questo codice.
 
+Dalla prima apertura RustDot compare anche tra le app di Windows e Linux: per riaprirlo cercalo nel menù.
+
 Si apre il browser con la **configurazione guidata**: password, indirizzo per usarlo da fuori, modello, account,
 altri dispositivi. Ogni passo si può saltare e rifare dalle Impostazioni, dove trovi anche l'avvio con il computer,
 gli aggiornamenti e lo spegnimento.
