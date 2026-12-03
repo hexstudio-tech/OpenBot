@@ -27,7 +27,7 @@ pub struct Hardware {
 
 async fn output(program: &str, args: &[&str]) -> Option<String> {
     let run = system::command(program).args(args).output();
-    let output = tokio::time::timeout(Duration::from_secs(20), run).await.ok()?.ok()?;
+    let output = tokio::time::timeout(Duration::from_secs(60), run).await.ok()?.ok()?;
     output.status.success().then(|| String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
@@ -98,9 +98,11 @@ async fn mac() -> Hardware {
 }
 
 async fn windows() -> Hardware {
-    // the usual field for the memory of a card stops at 4 GB, the registry has the real one
-    let script = r"$c = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
-        $m = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
+    // the registry and .NET answer at once, while WMI can take longer than the wait on a busy computer;
+    // for the memory of a card WMI also stops at 4 GB
+    let script = r"$c = (Get-ItemProperty 'HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor\0').ProcessorNameString
+        Add-Type -AssemblyName Microsoft.VisualBasic
+        $m = (New-Object Microsoft.VisualBasic.Devices.ComputerInfo).TotalPhysicalMemory
         $g = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0*' -ErrorAction SilentlyContinue |
             Where-Object { $_.'HardwareInformation.qwMemorySize' } | Sort-Object 'HardwareInformation.qwMemorySize' | Select-Object -Last 1
         @{ cpu = $c; ram = $m; gpu = $g.DriverDesc; vram = $g.'HardwareInformation.qwMemorySize' } | ConvertTo-Json";
