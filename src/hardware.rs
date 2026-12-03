@@ -66,8 +66,12 @@ fn linux() -> Hardware {
     };
     let memory = field(&read("/proc/meminfo"), "MemTotal").unwrap_or_default();
     let kilobytes: f64 = memory.split_whitespace().next().and_then(|n| n.parse().ok()).unwrap_or(0.0);
+    let info = read("/proc/cpuinfo");
     let mut found = Hardware {
-        cpu: field(&read("/proc/cpuinfo"), "model name").unwrap_or_default(),
+        // ARM has no processor name there: at most the name of the board, as on a Raspberry Pi
+        cpu: field(&info, "model name")
+            .or_else(|| field(&info, "Model"))
+            .unwrap_or_else(|| format!("Processore {}", std::env::consts::ARCH)),
         ram: gb(kilobytes * 1024.0),
         ..Default::default()
     };
