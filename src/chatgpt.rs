@@ -11,7 +11,7 @@ use aws_lc_rs::signature::{RSA_PKCS1_2048_8192_SHA256, RsaPublicKeyComponents};
 use axum::{
     Json,
     extract::{Query, State},
-    response::Html,
+    response::{Html, Redirect},
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use reqwest::Url;
@@ -65,7 +65,9 @@ fn save(app: &App, account: &Account) -> Result<()> {
 
 pub fn status(app: &App) -> Result<Value> {
     let account = account(app)?.unwrap_or_default();
-    Ok(json!({ "connected": account.allowed && !account.refresh.is_empty(), "label": account.email }))
+    let connected = account.allowed && !account.refresh.is_empty();
+    let error = if connected { String::new() } else { app.chatgpt_outcome.lock().unwrap().clone() };
+    Ok(json!({ "connected": connected, "label": account.email, "error": error }))
 }
 
 fn random() -> String {
@@ -76,12 +78,14 @@ fn random() -> String {
 fn start(app: &App) -> Result<String> {
     let port = app.addr.get().context("server non avviato")?.port();
     let known = account(app)?;
-    let client = known.as_ref().map_or(NEWCOMER, |a| &a.client_id).to_string();
+    let registered = app.db.setting("chatgpt_client")?;
+    let client = known.as_ref().map(|a| a.client_id.clone()).or(registered).unwrap_or(NEWCOMER.into());
     let redirect = format!("http://127.0.0.1:{port}/auth/callback"); // never "localhost": they compare it as text
     let attempt =
         Attempt { state: random(), nonce: random(), verifier: random(), redirect, client, started: Instant::now() };
     let host = format!("urn:uuid:{}", app.host_id()?);
     let challenge = B64.encode(Sha256::digest(attempt.verifier.as_bytes()));
+    let client_is_new = attempt.client == NEWCOMER;
     let mut params = vec![
         ("client_id", attempt.client.as_str()),
         ("ext_agent_host_id", &host),
@@ -95,7 +99,8 @@ fn start(app: &App) -> Result<String> {
         ("code_challenge", &challenge),
     ];
     match &known {
-        None => params.push(("agent_name_hint", "RustDot")),
+        None if client_is_new => params.push(("agent_name_hint", "RustDot")),
+        None => {}
         Some(a) => {
             params.extend([("id_token_hint", a.id_token.as_str()), ("login_hint", &a.email)]);
             if !a.allowed {
@@ -105,6 +110,7 @@ fn start(app: &App) -> Result<String> {
     }
     let url = Url::parse_with_params(&format!("{}/api/accounts/authorize", app.endpoints.openai_auth), params)?;
     *app.chatgpt_login.lock().unwrap() = Some(attempt);
+    app.chatgpt_outcome.lock().unwrap().clear();
     Ok(url.into())
 }
 
@@ -140,7 +146,18 @@ async fn finish(app: &App, answer: &Callback) -> Result<()> {
         ("redirect_uri", &attempt.redirect),
         ("resource", RESOURCE),
     ];
-    let reply = ask(app, &form).await?;
+    // OpenAI wants a refused attempt repeated with the name it has just given, not with a new one
+    app.db.set_setting("chatgpt_client", client)?;
+    let reply = match ask(app, &form).await {
+        Err(error) if error.downcast_ref::<Refused>().is_some_and(|r| r.code == "invalid_grant") => {
+            if !newcomer {
+                // it did not help: that name may belong to another account
+                app.db.exec("DELETE FROM settings WHERE key = 'chatgpt_client'", [])?;
+            }
+            return Err(error.context(REFUSED));
+        }
+        reply => reply?,
+    };
     let token = reply["id_token"].as_str().context("OpenAI non ha confermato l'identità")?;
     let claims = verify(app, token, client, &attempt.nonce).await?;
     let subject = claims["sub"].as_str().context("identità senza nome")?.to_string();
@@ -161,6 +178,12 @@ async fn finish(app: &App, answer: &Callback) -> Result<()> {
     }
     Ok(())
 }
+
+/// OpenAI does not say why. These are the causes found by others who had the same answer.
+const REFUSED: &str = "OpenAI ha rifiutato l'accesso senza spiegare il motivo. Di solito è uno di questi: \
+    nel browser sono rimasti vecchi accessi (esci da chatgpt.com, oppure usa una finestra anonima, e riprova); \
+    il permesso di usare il piano non è stato dato; \
+    l'account è gratuito o di un'organizzazione, mentre serve un piano personale a pagamento";
 
 /// Everything in an answer replaces what there was: OpenAI refuses a refresh token used twice.
 fn store(account: &mut Account, reply: &Value) {
@@ -276,15 +299,26 @@ pub async fn login(State(app): State<Shared>) -> ApiResult {
 }
 
 /// Where the browser comes back, when it runs on the same computer. `state` proves who started it.
-pub async fn callback(State(app): State<Shared>, Query(answer): Query<Callback>) -> Html<String> {
-    let (title, text) = match finish(&app, &answer).await {
-        Ok(()) => ("ChatGPT è collegato", "Puoi chiudere questa pagina e tornare a RustDot.".to_string()),
-        Err(error) => ("Accesso non riuscito", format!("{error:#}")),
+/// The page that follows has no code in its address, and can be reloaded.
+pub async fn callback(State(app): State<Shared>, Query(answer): Query<Callback>) -> Redirect {
+    let outcome = finish(&app, &answer).await.err().map(|error| format!("{error:#}"));
+    *app.chatgpt_outcome.lock().unwrap() = outcome.unwrap_or_default();
+    app.changed(None);
+    Redirect::to("/auth/done")
+}
+
+pub async fn done(State(app): State<Shared>) -> Html<String> {
+    let error = app.chatgpt_outcome.lock().unwrap().clone();
+    let (title, text) = if error.is_empty() {
+        ("ChatGPT è collegato", "Puoi chiudere questa pagina e tornare a RustDot.".to_string())
+    } else {
+        ("Accesso non riuscito", error + ". Chiudi questa pagina e torna a RustDot per riprovare.")
     };
     let text = text.replace('&', "&amp;").replace('<', "&lt;");
     Html(format!(
         "<!doctype html><html lang=it><meta charset=utf-8><meta name=viewport content='width=device-width'>\
-         <title>{title}</title><h1>{title}</h1><p>{text}</p>"
+         <title>{title}</title><link rel=stylesheet href=/pagina.css><main><img src=/icon.svg alt='' width=56 height=56>\
+         <h1>{title}</h1><p>{text}</p></main>"
     ))
 }
 
@@ -318,7 +352,7 @@ pub async fn logout(app: &App) -> Result<()> {
             eprintln!("revoca dell'accesso a ChatGPT: {error}");
         }
     }
-    app.db.exec("DELETE FROM settings WHERE key = 'chatgpt'", [])?;
+    app.db.exec("DELETE FROM settings WHERE key IN ('chatgpt', 'chatgpt_client')", [])?;
     app.changed(None);
     Ok(())
 }

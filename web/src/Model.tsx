@@ -6,7 +6,7 @@ export type Model = { kind: string; url: string; model: string; context: number;
 type Offer = { name: string; label?: string; context: number; tools?: boolean; effort?: string[]; thinking?: boolean; kind?: string | null }
 type Server = { name: string; kind: string; url: string; models: Offer[]; home?: boolean; mac?: string }
 type ServiceId = 'chatgpt' | 'claude' | 'opencode' | 'anthropic' | 'openai' | 'gemini' | 'openrouter'
-type Cloud = { id: ServiceId; name: string; connected: boolean; label?: string | null; installed?: boolean }
+type Cloud = { id: ServiceId; name: string; connected: boolean; label?: string | null; installed?: boolean; error?: string }
 
 const blank = { url: '', service: '', effort: '', thinking: false, mac: '' }
 const out = (href: string, text: string) => <a href={href} target="_blank" rel="noreferrer" className={link}>{text}</a>
@@ -130,10 +130,11 @@ const about: Record<ServiceId, { what: string; key?: [string, string]; note?: st
   openrouter: { what: 'Un solo account per centinaia di modelli di aziende diverse, pagati a consumo.', key: ['https://openrouter.ai/settings/keys', 'Crea una chiave su OpenRouter'] },
 }
 
-function ChatGpt({ again }: { again: boolean }) {
+function ChatGpt({ again, refused }: { again: boolean; refused?: string }) {
   const { busy, error, run } = useAction()
   const [waiting, setWaiting] = useState('')
   const [url, setUrl] = useState('')
+  useEffect(() => { if (refused) setWaiting('') }, [refused])
   const start = () => {
     // opened during the click, or the browser blocks it
     const page = window.open('', '_blank')
@@ -166,7 +167,7 @@ function ChatGpt({ again }: { again: boolean }) {
           </More>
         </>
       )}
-      <Problem>{error}</Problem>
+      <Problem>{error || (!waiting && refused)}</Problem>
     </div>
   )
 }
@@ -225,7 +226,7 @@ function Service({ service, reload, choice, pick }: Pick & { service: Cloud; rel
             </Field>
           ) : busy && <p className="flex items-center gap-2 text-muted"><Spinner /> Leggo i modelli…</p>
         ) : service.id === 'chatgpt' ? (
-          <ChatGpt again={!!service.label} />
+          <ChatGpt again={!!service.label} refused={service.error} />
         ) : service.id === 'claude' ? (
           <div className="space-y-3">
             {service.installed ? <p>Apri Claude Code sul computer di RustDot, fai lì l’accesso e poi torna qui.</p> : <p>{out('https://code.claude.com/docs/en/setup', 'Installa Claude Code')} sul computer di RustDot, fai lì l’accesso e poi torna qui.</p>}

@@ -1,0 +1,7 @@
+/* pages that the server writes by itself, outside the interface */
+:root { color-scheme: light dark; --desk: #e8ebf2; --ink: #1a2140; }
+@media (prefers-color-scheme: dark) { :root { --desk: #12162a; --ink: #e8ebf7; } }
+body { margin: 0; background: var(--desk); color: var(--ink); font: 1.0625rem/1.6 system-ui, sans-serif; }
+main { max-width: 34rem; margin: 18vh auto 0; padding: 1.5rem; }
+img { border-radius: 0.75rem; }
+h1 { font-size: 1.5rem; line-height: 1.25; text-wrap: balance; }
