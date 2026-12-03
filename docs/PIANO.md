@@ -58,9 +58,13 @@ un solo eseguibile, modelli locali, account personali, approvazioni dal telefono
  │ llm/                      un file per ogni dialetto, elenco servizi │
  │ chatgpt.rs                accesso con il piano ChatGPT              │
  │ tools/                    web, memoria, Google, Instagram, Gokapi,  │
- │                           Figma, MCP                                │
+ │                           Figma, automazioni, MCP                   │
  │ oauth.rs                  collegamento account e rinnovo dei token  │
  │ services.rs               servizi con una chiave, file allegati     │
+ │ engine.rs hardware.rs     motori avviati da RustDot, componenti     │
+ │ library.rs download.rs    ricerca dei modelli, scaricamento         │
+ │ skills.rs skills.md       abilità: metodi pronti per i lavori       │
+ │ voice.rs                  dettatura e lettura ad alta voce          │
  │ settings.rs               impostazioni, modelli, preferenze         │
  │ tunnel.rs tunnel/         indirizzo pubblico: Cloudflare, Tailscale │
  │ power.rs                  sospensione e risveglio dalla rete        │
@@ -104,8 +108,10 @@ Limite dichiarato: chi controlla il tuo utente sul computer controlla anche Rust
 ## 6. Cosa entra nella beta
 
 - Accesso, incarichi in tempo reale, approvazioni modificabili, interruzione e ripresa
-- Ollama, llama.cpp, vLLM e qualunque server compatibile OpenAI, con rilevamento automatico
-- ChatGPT, OpenCode Go, Claude Code, Anthropic, OpenAI, Gemini, OpenRouter
+- Ollama, llama.cpp, vLLM, AirLLM e qualunque server compatibile OpenAI, con rilevamento automatico
+- ChatGPT, OpenCode Go, Claude Code, Kimi Code, Anthropic, OpenAI, Gemini, OpenRouter, Kimi, GLM, Qwen, DeepSeek
+- Scelta guidata del modello in base ai componenti, libreria, scaricamento che si ferma
+- Abilità modificabili, automazioni create parlando, dettatura e lettura ad alta voce
 - Azioni pronte e automazioni senza modello, consumo di token visibile
 - Indirizzo fisso con o senza dominio, computer sempre sveglio o svegliato dalla rete
 - **Google**: Gmail (cercare, leggere, inviare, riordinare), Calendar, YouTube (canale, video, commenti)
@@ -187,3 +193,18 @@ Limite dichiarato: chi controlla il tuo utente sul computer controlla anche Rust
   limitano a un elenco in cui RustDot non c'è: si possono collegare, ma l'avviso viene prima della chiave.
 - **React Bits non entra nel codice.** La sua licenza vieta di ridistribuire i componenti, anche adattati, e
   questo progetto è MIT. Gli effetti utili sono scritti da capo in CSS e rispettano «riduci il movimento».
+- **La voce è fatta di due parti separate.** Chi vuole solo dettare non scarica le voci. Il testo dettato passa
+  sempre dal riquadro, così un errore si corregge prima che diventi un incarico.
+- **Gli orari delle automazioni sono parole, non cron.** Il modello sceglie «ogni settimana» e un giorno; il cron lo
+  scrive il codice.
+
+### Stato
+
+I dieci punti sono scritti. Che cosa è provato davvero e che cosa solo simulato è nella tabella del
+[README](../README.md#che-cosa-è-provato). Restano da fare, in ordine di utilità:
+
+- [ ] Una conversazione intera con llama.cpp installato da RustDot, e le installazioni di vLLM e AirLLM
+- [ ] Dettatura e lettura con i programmi veri: qualità e tempi in italiano
+- [ ] Chiavi vere di Kimi, GLM, Qwen e DeepSeek, e un accesso ChatGPT riuscito
+- [ ] Un'automazione creata parlando con modelli locali di varie dimensioni
+- [ ] Interfaccia in altre lingue
