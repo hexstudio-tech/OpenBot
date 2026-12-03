@@ -100,7 +100,7 @@ function Local({ choice, pick, own }: Pick & { own: boolean }) {
         <div className="space-y-3 border-t border-line pt-3">
           <Toggle
             label="Sveglialo quando serve"
-            hint="Se quel computer dorme, OpenBot gli manda il segnale di risveglio e aspetta che il modello risponda. Nel BIOS deve essere attivo Wake-on-LAN, e serve il cavo di rete."
+            hint="Se quel computer dorme, RustDot gli manda il segnale di risveglio e aspetta che il modello risponda. Nel BIOS deve essere attivo Wake-on-LAN, e serve il cavo di rete."
             checked={!!choice.mac}
             onChange={(on) => pick({ ...choice, mac: on ? home?.mac || '00:00:00:00:00:00' : '' }, { name: choice.model, context: choice.context })}
           />
@@ -121,7 +121,7 @@ const about: Record<ServiceId, { what: string; key?: [string, string]; note?: st
   chatgpt: { what: 'Usa il tuo piano ChatGPT, senza chiavi API.' },
   claude: {
     what: 'Usa il tuo abbonamento Claude attraverso Claude Code, il programma di Anthropic, se è installato su questo computer e ci hai già fatto l’accesso.',
-    note: 'OpenBot non vede né conserva il tuo accesso: avvia il programma al posto tuo. Anthropic non permette alle altre app di offrire l’accesso a Claude.ai e può cambiare queste regole. Se ti serve una strada sicura nel tempo, usa una chiave API.',
+    note: 'RustDot non vede né conserva il tuo accesso: avvia il programma al posto tuo. Anthropic non permette alle altre app di offrire l’accesso a Claude.ai e può cambiare queste regole. Se ti serve una strada sicura nel tempo, usa una chiave API.',
   },
   opencode: { what: 'L’abbonamento di OpenCode con molti modelli aperti. Si collega con la chiave che trovi nel tuo account.', key: ['https://opencode.ai/auth', 'Apri il tuo account OpenCode'] },
   anthropic: { what: 'I modelli Claude, pagati a consumo.', key: ['https://platform.claude.com/settings/keys', 'Crea una chiave su Anthropic'] },
@@ -157,7 +157,7 @@ function ChatGpt({ again }: { again: boolean }) {
           <p role="status" className="flex items-center gap-2"><Spinner /> Aspetto che tu dia il permesso nella pagina di OpenAI…</p>
           <More title="L’ultima pagina non si apre?" open={!['127.0.0.1', 'localhost'].includes(location.hostname)}>
             <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void run(() => api('PUT', '/api/chatgpt/login', { url })) }}>
-              <p>Succede quando fai l’accesso da un dispositivo diverso dal computer di OpenBot. Dopo il permesso il browser prova ad aprire un indirizzo che comincia con 127.0.0.1: copialo dalla barra e incollalo qui.</p>
+              <p>Succede quando fai l’accesso da un dispositivo diverso dal computer di RustDot. Dopo il permesso il browser prova ad aprire un indirizzo che comincia con 127.0.0.1: copialo dalla barra e incollalo qui.</p>
               <Field label="Indirizzo dell’ultima pagina">
                 {(p) => <input {...p} type="url" required autoComplete="off" className={input} value={url} onChange={(e) => setUrl(e.target.value)} />}
               </Field>
@@ -208,7 +208,7 @@ function Service({ service, reload, choice, pick }: Pick & { service: Cloud; rel
         {service.connected && welcome && (
           <div className="rounded-md border border-done p-3">
             <p className="font-semibold">Stai usando il tuo piano ChatGPT</p>
-            <p>Le richieste di OpenBot useranno il tuo piano. Puoi controllare e limitare l’uso dalle {out('https://chatgpt.com/settings/usage', 'impostazioni di ChatGPT')}.</p>
+            <p>Le richieste di RustDot useranno il tuo piano. Puoi controllare e limitare l’uso dalle {out('https://chatgpt.com/settings/usage', 'impostazioni di ChatGPT')}.</p>
             <Button className="mt-2" onClick={() => { localStorage.setItem('piano-chatgpt', '1'); setWelcome(false) }}>Ho capito</Button>
           </div>
         )}
@@ -228,7 +228,7 @@ function Service({ service, reload, choice, pick }: Pick & { service: Cloud; rel
           <ChatGpt again={!!service.label} />
         ) : service.id === 'claude' ? (
           <div className="space-y-3">
-            {service.installed ? <p>Apri Claude Code sul computer di OpenBot, fai lì l’accesso e poi torna qui.</p> : <p>{out('https://code.claude.com/docs/en/setup', 'Installa Claude Code')} sul computer di OpenBot, fai lì l’accesso e poi torna qui.</p>}
+            {service.installed ? <p>Apri Claude Code sul computer di RustDot, fai lì l’accesso e poi torna qui.</p> : <p>{out('https://code.claude.com/docs/en/setup', 'Installa Claude Code')} sul computer di RustDot, fai lì l’accesso e poi torna qui.</p>}
             <Button onClick={reload}>Controlla di nuovo</Button>
           </div>
         ) : (

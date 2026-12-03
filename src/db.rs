@@ -90,7 +90,7 @@ impl Db {
         #[cfg(unix)]
         fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
         let cipher = ChaCha20Poly1305::new(&load_key(&dir.join("secret.key"))?);
-        let conn = Connection::open(dir.join("openbot.db"))?;
+        let conn = Connection::open(dir.join("rustdot.db"))?;
         conn.execute_batch(SCHEMA)?;
         for (table, column, kind) in ADDED {
             let found = "SELECT 1 FROM pragma_table_info(?) WHERE name = ?";

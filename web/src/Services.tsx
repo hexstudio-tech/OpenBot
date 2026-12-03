@@ -43,7 +43,7 @@ export function ServicePanel({ service, reload }: { service: Service; reload: ()
             <p className="text-done">Collegato</p>
           </div>
           <Button look="danger" disabled={busy} onClick={() => {
-            if (confirm(`Scollegare ${info.name}? OpenBot non potrà più usarlo.`)) void run(async () => { await api('DELETE', `/api/services/${service.id}`); reload() })
+            if (confirm(`Scollegare ${info.name}? RustDot non potrà più usarlo.`)) void run(async () => { await api('DELETE', `/api/services/${service.id}`); reload() })
           }}>Scollega</Button>
         </div>
       )}
@@ -52,7 +52,7 @@ export function ServicePanel({ service, reload }: { service: Service; reload: ()
           <ol className="list-decimal space-y-2 pl-5">
             <li>Scarica in una stessa cartella <a className={link} href="/figma/manifest.json" download>manifest.json</a> e <a className={link} href="/figma/code.js" download>code.js</a>.</li>
             <li>Nell’app Figma per computer apri un file, poi Plugin, Sviluppo, «Importa plugin da manifest» e scegli manifest.json.</li>
-            <li>Avvia il plugin OpenBot e incolla questo collegamento. Trovi lì ogni schermata che chiedi di disegnare.</li>
+            <li>Avvia il plugin RustDot e incolla questo collegamento. Trovi lì ogni schermata che chiedi di disegnare.</li>
           </ol>
           <Field label="Collegamento del plugin" hint="Chi lo conosce può leggere i tuoi disegni: non condividerlo.">
             {(p) => (

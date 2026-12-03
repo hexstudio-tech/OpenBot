@@ -150,7 +150,7 @@ impl Bench {
     async fn new() -> Self {
         let fake_state = Arc::new(Fake::default());
         let fake_url = listen(Router::new().fallback(fake).with_state(fake_state.clone())).await;
-        let dir = std::env::temp_dir().join(format!("openbot-test-{}", crate::app::random_token()));
+        let dir = std::env::temp_dir().join(format!("rustdot-test-{}", crate::app::random_token()));
         let app = open(&dir, &fake_url);
         let url = listen(api::router(app.clone())).await;
         let http = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();

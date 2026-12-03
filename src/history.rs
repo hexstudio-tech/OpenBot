@@ -87,7 +87,7 @@ pub fn build(app: &App, id: i64, tools: &[Tool], context: usize) -> Result<(Vec<
 fn system(app: &App) -> Result<String> {
     let prefs = app.prefs()?;
     let chosen = |key: &str| prefs[key].as_str().map(str::trim).filter(|text| !text.is_empty());
-    let mut system = RULES.replace("NOME", chosen("name").unwrap_or("OpenBot"));
+    let mut system = RULES.replace("NOME", chosen("name").unwrap_or("RustDot"));
     if let Some(wishes) = chosen("instructions") {
         system += &format!("\n\nCome l'utente vuole che lavori:\n{wishes}");
     }

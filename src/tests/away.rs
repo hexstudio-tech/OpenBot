@@ -1,4 +1,4 @@
-//! Reaching OpenBot without a domain, and computers that sleep.
+//! Reaching RustDot without a domain, and computers that sleep.
 use super::*;
 
 #[cfg(target_os = "linux")]
@@ -9,9 +9,9 @@ async fn tailscale_gives_a_fixed_address_without_a_domain() {
     const CLIENT: &str = r#"#!/bin/sh
 d="$(dirname "$2")"; shift 2; echo "$*" >> "$d/../ts.log"
 case "$*" in
-  "status --json") [ -e "$d/in" ] && echo '{"BackendState":"Running","Self":{"DNSName":"openbot.gatto.ts.net.","Online":true}}' ||
+  "status --json") [ -e "$d/in" ] && echo '{"BackendState":"Running","Self":{"DNSName":"rustdot.gatto.ts.net.","Online":true}}' ||
     { echo '{"BackendState":"NeedsLogin","Self":{"DNSName":""}}'; exit 1; } ;;
-  "up --hostname=openbot") printf '\nTo authenticate, visit:\n\n\thttps://login.tailscale.com/a/1\n\n' >&2
+  "up --hostname=rustdot") printf '\nTo authenticate, visit:\n\n\thttps://login.tailscale.com/a/1\n\n' >&2
     while [ ! -e "$d/in" ]; do sleep 0.05; done ;;
   "funnel status --json") cat "$d/funnel" 2>/dev/null || echo '{"TCP":{"443":{"HTTPS":true}},"Web":{"x:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:1"}}}}}' ;;
   "funnel --bg --yes --https=8443 "*) printf '\nFunnel is not enabled on your tailnet.\nTo enable, visit:\n\n         https://login.tailscale.com/f/funnel?node=1\n\n'
@@ -43,7 +43,7 @@ esac
     until("login_url", json!("https://login.tailscale.com/f/funnel?node=1")).await;
     std::fs::write(b.dir.join("tailscale/yes"), "").unwrap();
     let state = until("online", json!(true)).await;
-    assert_eq!(state["url"], "https://openbot.gatto.ts.net:8443", "la porta 443 era già usata per altro");
+    assert_eq!(state["url"], "https://rustdot.gatto.ts.net:8443", "la porta 443 era già usata per altro");
     assert_eq!(state["login_url"], "");
 
     // Tailscale says who is calling; whoever calls can write the other header

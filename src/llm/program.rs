@@ -1,4 +1,4 @@
-//! The owner's own Claude Code, unmodified and signed in by the owner. OpenBot starts it like a person
+//! The owner's own Claude Code, unmodified and signed in by the owner. RustDot starts it like a person
 //! would, without its tools: it never sees the account's credentials, and asks for confirmations itself.
 use super::{IDLE, ModelConfig, Reply, Request, ToolCall, anthropic::Stream, calls_of, text_of, tool_parts};
 use crate::{app::App, system};

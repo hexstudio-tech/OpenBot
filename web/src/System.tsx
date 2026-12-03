@@ -32,7 +32,7 @@ export function AwakePanel() {
       {data && (
         <Toggle
           label="Non far dormire il computer"
-          hint="Finché OpenBot è acceso il computer non va in sospensione, così risponde sempre. Lo schermo si spegne come prima. Su un portatile lascia aperto il coperchio."
+          hint="Finché RustDot è acceso il computer non va in sospensione, così risponde sempre. Lo schermo si spegne come prima. Su un portatile lascia aperto il coperchio."
           checked={data.awake}
           disabled={busy}
           onChange={(awake) => run(async () => { await api('PUT', '/api/system', { awake }).finally(reload) })}
@@ -43,7 +43,7 @@ export function AwakePanel() {
         <div className="space-y-2">
           <p>Un computer che dorme non riceve niente da internet: a svegliarlo deve essere un altro dispositivo acceso, nella stessa rete.</p>
           <ol className="list-decimal space-y-1 pl-5">
-            <li>Installa OpenBot su un dispositivo piccolo sempre acceso, per esempio un Raspberry Pi, e usa quello come assistente.</li>
+            <li>Installa RustDot su un dispositivo piccolo sempre acceso, per esempio un Raspberry Pi, e usa quello come assistente.</li>
             <li>Nel suo passo Modello scegli «Chiave API o altro server» e scrivi l’indirizzo di questo computer.</li>
             <li>Attiva «Sveglialo quando serve».</li>
           </ol>
@@ -65,7 +65,7 @@ export function ProgramPanel() {
       const now = await api<Data>('GET', '/api/system').catch(() => null)
       if (now && now.version !== old) return location.reload()
     }
-    throw new Error('OpenBot non è ripartito da solo: aprilo di nuovo dal computer.')
+    throw new Error('RustDot non è ripartito da solo: aprilo di nuovo dal computer.')
   }
   if (ended) return <Panel title="Programma"><p role="status">{ended}</p></Panel>
   return (
@@ -79,10 +79,10 @@ export function ProgramPanel() {
           <Button busy={busy} onClick={() => run(async () => setFound((await api<{ available: string | null }>('GET', '/api/system/update')).available))}>Cerca aggiornamenti</Button>
         )}
         <Button look="danger" disabled={busy} onClick={() => {
-          if (confirm('Spegnere OpenBot? Incarichi, automazioni e accesso da fuori si fermano finché non lo riapri dal computer.')) {
-            void run(async () => { await api('POST', '/api/system/quit'); setEnded('OpenBot è spento. Per riaccenderlo aprilo dal computer.') })
+          if (confirm('Spegnere RustDot? Incarichi, automazioni e accesso da fuori si fermano finché non lo riapri dal computer.')) {
+            void run(async () => { await api('POST', '/api/system/quit'); setEnded('RustDot è spento. Per riaccenderlo aprilo dal computer.') })
           }
-        }}>Spegni OpenBot</Button>
+        }}>Spegni RustDot</Button>
       </div>
       <Problem>{error}</Problem>
     </Panel>
@@ -102,7 +102,7 @@ export function PasswordPanel() {
         e.preventDefault()
         void run(async () => { await api('PUT', '/api/password', form); setForm({ current: '', password: '' }); setDone(true) })
       }}>
-        <input type="text" name="username" autoComplete="username" value="openbot" readOnly hidden />
+        <input type="text" name="username" autoComplete="username" value="rustdot" readOnly hidden />
         <Field label="Password attuale">{(p) => <input {...p} required type="password" autoComplete="current-password" className={input} value={form.current} onChange={set('current')} />}</Field>
         <Field label="Nuova password" hint="Almeno 10 caratteri">{(p) => <input {...p} required type="password" minLength={10} autoComplete="new-password" className={input} value={form.password} onChange={set('password')} />}</Field>
         <Problem>{error}</Problem>

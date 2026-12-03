@@ -154,7 +154,7 @@ struct NewMessage {
 impl NewMessage {
     fn check(&self, app: &App) -> Result<(), ApiError> {
         if self.text.trim().is_empty() {
-            return Err(ApiError::bad("Scrivi cosa deve fare OpenBot"));
+            return Err(ApiError::bad("Scrivi cosa deve fare RustDot"));
         }
         for name in &self.attachments {
             if !app.attachment_path(name)?.is_file() {

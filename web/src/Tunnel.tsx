@@ -7,7 +7,7 @@ type State = { mode: 'off' | 'quick' | 'fixed' | 'tailscale'; logged_in: boolean
 /** `next`: where to go on from the new address, during the first configuration. */
 export function TunnelPanel({ next }: { next?: string }) {
   const { data, error, reload } = useData<State>('/api/tunnel')
-  const [name, setName] = useState('openbot')
+  const [name, setName] = useState('rustdot')
   const [way, setWay] = useState<'none' | 'domain'>()
   const { busy, error: problem, run } = useAction()
   const choose = (mode: State['mode']) => run(async () => { await api('PUT', '/api/tunnel', { mode, name }); await reload() })
@@ -26,7 +26,7 @@ export function TunnelPanel({ next }: { next?: string }) {
   }
   const here = data?.url === location.origin
   const off = () => {
-    if (!here || confirm('Stai usando OpenBot da questo indirizzo: dopo potrai aprirlo solo dal computer su cui gira. Spegnerlo?')) void choose('off')
+    if (!here || confirm('Stai usando RustDot da questo indirizzo: dopo potrai aprirlo solo dal computer su cui gira. Spegnerlo?')) void choose('off')
   }
   const forget = () => {
     if (confirm(`Scollegare Cloudflare? ${data?.mode === 'fixed' ? `${data.url} smetterà di funzionare. ` : ''}Il nome resta nel DNS del tuo dominio, da dove puoi eliminarlo.`)) {
@@ -50,7 +50,7 @@ export function TunnelPanel({ next }: { next?: string }) {
         <Copy text={data.url} />
       </div>
       <p role="status" className={data.online ? 'text-done' : 'flex items-center gap-2 text-muted'}>
-        {data.online ? (data.mode !== 'quick' ? 'Raggiungibile. Riparte da solo con OpenBot.' : 'Raggiungibile, finché OpenBot resta acceso. Poi l’indirizzo cambia.') : <><Spinner /> Mi collego a {tailscale ? 'Tailscale' : 'Cloudflare'}…</>}
+        {data.online ? (data.mode !== 'quick' ? 'Raggiungibile. Riparte da solo con RustDot.' : 'Raggiungibile, finché RustDot resta acceso. Poi l’indirizzo cambia.') : <><Spinner /> Mi collego a {tailscale ? 'Tailscale' : 'Cloudflare'}…</>}
       </p>
       {data.online && next && !here && (
         <div className="space-y-2">
@@ -69,7 +69,7 @@ export function TunnelPanel({ next }: { next?: string }) {
       )}
       {data && !domain && !tailscale && data.mode !== 'fixed' && (
         <div className="space-y-3">
-          <p>Con un account Tailscale gratuito OpenBot ha un indirizzo fisso che finisce per ts.net. Sul telefono non devi installare niente: si apre nel browser.</p>
+          <p>Con un account Tailscale gratuito RustDot ha un indirizzo fisso che finisce per ts.net. Sul telefono non devi installare niente: si apre nel browser.</p>
           {data.tailscale.available ? (
             <>
               <ol className="list-decimal space-y-1 pl-5">
@@ -113,7 +113,7 @@ export function TunnelPanel({ next }: { next?: string }) {
         </div>
       ) : (
         <div className="space-y-3">
-          <p>Con un dominio gestito da Cloudflare OpenBot ha un indirizzo fisso tutto tuo. Accedi una volta sola, scegli il dominio e al resto pensa lui.</p>
+          <p>Con un dominio gestito da Cloudflare RustDot ha un indirizzo fisso tutto tuo. Accedi una volta sola, scegli il dominio e al resto pensa lui.</p>
           <Button look={data.mode === 'off' ? 'primary' : 'plain'} busy={busy} onClick={login}>Accedi a Cloudflare</Button>
         </div>
       ))}

@@ -23,7 +23,7 @@ function Form({ draft, setDraft, onCancel, onDone }: { draft: Draft; setDraft: (
         {(p) => <input {...p} required className={input} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />}
       </Field>
       {(!!actions?.length || draft.action) && (
-        <Field label="Comincia da" hint={draft.action ? 'OpenBot legge questi dati senza usare il modello.' : undefined}>
+        <Field label="Comincia da" hint={draft.action ? 'RustDot legge questi dati senza usare il modello.' : undefined}>
           {(p) => (
             <select {...p} className={input} value={draft.action} onChange={(e) => setDraft({ ...draft, action: e.target.value })}>
               <option value="">Solo le istruzioni</option>
@@ -33,7 +33,7 @@ function Form({ draft, setDraft, onCancel, onDone }: { draft: Draft; setDraft: (
           )}
         </Field>
       )}
-      <Field label={draft.action ? 'Istruzioni (facoltative)' : 'Istruzioni'} hint={draft.action ? 'Vuote, ricevi i dati così come sono e non spendi token. Altrimenti il modello parte solo se c’è qualcosa di nuovo.' : 'Scrivile come un incarico completo: ogni volta OpenBot parte da zero.'}>
+      <Field label={draft.action ? 'Istruzioni (facoltative)' : 'Istruzioni'} hint={draft.action ? 'Vuote, ricevi i dati così come sono e non spendi token. Altrimenti il modello parte solo se c’è qualcosa di nuovo.' : 'Scrivile come un incarico completo: ogni volta RustDot parte da zero.'}>
         {(p) => <textarea {...p} required={!draft.action} rows={5} className={input} value={draft.prompt} onChange={(e) => setDraft({ ...draft, prompt: e.target.value })} />}
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">

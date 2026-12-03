@@ -1,4 +1,4 @@
-# Piano di OpenBot
+# Piano di RustDot
 
 ## 1. Che cosa costruiamo
 
@@ -21,7 +21,7 @@ prima di inviare, pubblicare o modificare qualcosa.
 | OSAgent, Holon, ZeroClaw, goose | Agenti locali in Rust | Dalle ricerche non risultano Gmail e social già integrati |
 | SelfAgent | Agente locale con Gmail | Python, usa la password per le app |
 | Open WebUI | Interfaccia per modelli locali | È una chat, non un agente che lavora da solo |
-| CopilotKit/OpenBot | Collaboratori IA self-hosted | Più pesante (anche Kubernetes) e **ha il nostro stesso nome** |
+| CopilotKit/OpenBot | Collaboratori IA self-hosted | Più pesante (anche Kubernetes) e aveva il nostro stesso nome: per questo il progetto ora si chiama RustDot |
 
 Il confronto si basa su schede e README, non su prove dirette. Lo spazio libero è la combinazione:
 un solo eseguibile, modelli locali, account personali, approvazioni dal telefono.
@@ -41,7 +41,7 @@ un solo eseguibile, modelli locali, account personali, approvazioni dal telefono
 | **Strumenti scelti in base alla richiesta**, aggiunti e mai tolti | In una prova con 23 strumenti, una richiesta semplice è passata da 3022 a 1126 token. Toglierli farebbe rileggere tutto | Inviarli sempre tutti |
 | **Tailscale Funnel per chi non ha un dominio** | Indirizzo fisso e gratuito, e il telefono non installa niente | Un dominio gratuito di terzi: meno affidabile |
 | **OAuth con credenziali dell'utente** | Nessun nostro server in mezzo. Google richiede verifiche costose a chi distribuisce credenziali condivise | Un'app OAuth nostra |
-| **`cloudflared` gestito da OpenBot**, con un accesso tutto suo | Si fa tutto dall'interfaccia e gli altri tunnel dell'utente non vengono toccati | Uno script e un servizio di sistema: passa dal terminale e non funziona su Windows |
+| **`cloudflared` gestito da RustDot**, con un accesso tutto suo | Si fa tutto dall'interfaccia e gli altri tunnel dell'utente non vengono toccati | Uno script e un servizio di sistema: passa dal terminale e non funziona su Windows |
 | **Interfaccia nel browser anche sul computer** | Un solo programma per tutti i sistemi, uguale dal telefono | Electron o Tauri: un pacchetto in più da mantenere per ogni sistema |
 | **Plugin nostro per disegnare in Figma** | L'API REST non crea livelli e il server MCP di Figma accetta solo i client del suo catalogo | Solo lettura |
 | **MCP per tutto il resto** | Notion, Slack, GitHub e altri pubblicano server MCP: un solo client li copre | Scrivere un connettore per ogni servizio |
@@ -51,7 +51,7 @@ un solo eseguibile, modelli locali, account personali, approvazioni dal telefono
 ```text
  telefono / PC ──https──> Cloudflare o Tailscale ──> 127.0.0.1:7777
                                                      │
- ┌───────────────────────── openbot (un processo) ───┴─────────────────┐
+ ┌───────────────────────── rustdot (un processo) ───┴─────────────────┐
  │ api.rs serve.rs auth.rs   HTTP, WebSocket, interfaccia, accesso     │
  │ agent.rs history.rs       modello → strumenti → conferma → modello  │
  │ actions.rs                azioni pronte, senza modello              │
@@ -96,10 +96,10 @@ contenere istruzioni ostili, e nessun prompt lo risolve. Le difese stanno quindi
 | Istruzioni ostili salvate in memoria o nelle automazioni | Dopo aver letto contenuti esterni serve conferma per memorizzare. Le automazioni la chiedono sempre |
 | L'agente usato per raggiungere la rete di casa | La lettura di pagine rifiuta gli indirizzi privati, anche dopo un redirect |
 | Qualcuno trova l'indirizzo pubblico | Password Argon2, tentativi limitati, cookie HttpOnly, controllo dell'origine |
-| Qualcuno configura il server prima di te | Il primo accesso richiede un codice, che conosce solo chi apre OpenBot sul computer |
+| Qualcuno configura il server prima di te | Il primo accesso richiede un codice, che conosce solo chi apre RustDot sul computer |
 | Copia del database in mani sbagliate | Token cifrati con una chiave in un file separato |
 
-Limite dichiarato: chi controlla il tuo utente sul computer controlla anche OpenBot.
+Limite dichiarato: chi controlla il tuo utente sul computer controlla anche RustDot.
 
 ## 6. Cosa entra nella beta
 

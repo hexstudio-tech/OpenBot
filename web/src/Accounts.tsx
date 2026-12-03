@@ -58,7 +58,7 @@ export function ProviderPanel({ provider, reload }: { provider: Provider; reload
             <p className={a.error ? 'text-danger' : 'text-done'}>{a.error ? 'Accesso scaduto: collegalo di nuovo' : 'Collegato'}</p>
           </div>
           <Button look="danger" disabled={busy} onClick={() => {
-            if (confirm(`Scollegare ${a.label}? OpenBot non potrà più usarlo.`)) void run(() => api('DELETE', `/api/accounts/${a.id}`))
+            if (confirm(`Scollegare ${a.label}? RustDot non potrà più usarlo.`)) void run(() => api('DELETE', `/api/accounts/${a.id}`))
           }}>Scollega</Button>
         </div>
       ))}
@@ -107,7 +107,7 @@ function McpPanel({ servers, reload }: { servers: Data['mcp']; reload: () => voi
   const set = (name: keyof typeof blank) => (e: { target: { value: string } }) => setForm({ ...form, [name]: e.target.value })
   return (
     <Panel title="Altri servizi (MCP)">
-      <p className="text-muted">Molti servizi offrono un server MCP: con il suo indirizzo OpenBot impara a usarli. Per ora funzionano quelli raggiungibili via HTTP, anche con un token.</p>
+      <p className="text-muted">Molti servizi offrono un server MCP: con il suo indirizzo RustDot impara a usarli. Per ora funzionano quelli raggiungibili via HTTP, anche con un token.</p>
       {servers.map((s) => (
         <div key={s.id} className="flex items-center justify-between gap-3 border-t border-line pt-3">
           <div className="min-w-0">
@@ -142,7 +142,7 @@ export function Accounts({ query }: { query: URLSearchParams }) {
   const action = useAction()
   const groups = data ? [...new Set(data.tools.map((t) => t.group))] : []
   return (
-    <Page title="Account" intro="OpenBot usa solo gli account che colleghi qui. Gli accessi restano cifrati su questo computer.">
+    <Page title="Account" intro="RustDot usa solo gli account che colleghi qui. Gli accessi restano cifrati su questo computer.">
       {query.get('ok') && <p role="status" className="font-semibold text-done">{query.get('ok')} è collegato.</p>}
       {sessionStorage.getItem('configura') && <p><a href={`#/configura?passo=${sessionStorage.getItem('configura')}`} className={buttonLink('primary')}>Torna alla configurazione</a></p>}
       {query.get('errore') && <Problem>Collegamento non riuscito: {query.get('errore')}</Problem>}

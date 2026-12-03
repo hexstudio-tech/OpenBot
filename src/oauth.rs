@@ -1,5 +1,5 @@
 //! Connecting accounts and keeping their tokens fresh. Credentials belong to the owner: there is no
-//! OpenBot server in between.
+//! RustDot server in between.
 use crate::app::{App, now, random_token};
 use anyhow::{Context, Result, bail};
 use reqwest::{Response, Url};

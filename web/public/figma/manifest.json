@@ -1,12 +1,12 @@
 {
-  "name": "OpenBot",
-  "id": "openbot-disegni",
+  "name": "RustDot",
+  "id": "rustdot-disegni",
   "api": "1.0.0",
   "main": "code.js",
   "editorType": ["figma"],
   "documentAccess": "dynamic-page",
   "networkAccess": {
     "allowedDomains": ["*"],
-    "reasoning": "Legge i disegni dal tuo OpenBot, che sta a un indirizzo scelto da te."
+    "reasoning": "Legge i disegni dal tuo RustDot, che sta a un indirizzo scelto da te."
   }
 }

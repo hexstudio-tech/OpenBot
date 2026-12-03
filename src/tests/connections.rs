@@ -172,14 +172,14 @@ async fn updates_are_installed_only_when_intact() {
         let digest = if uri.path().starts_with("/bad") { "sha256:00" } else { &good };
         let names = ["macos-universal", "windows-x86_64.exe", "linux-x86_64", "linux-aarch64"];
         let assets =
-            names.map(|n| json!({ "name": format!("openbot-{n}"), "digest": digest, "browser_download_url": url }));
+            names.map(|n| json!({ "name": format!("rustdot-{n}"), "digest": digest, "browser_download_url": url }));
         Json(json!({ "tag_name": "v99.0.0", "assets": assets })).into_response()
     }
     let server = listen(Router::new().fallback(github)).await;
     for (path, installed) in [("bad", false), ("good", true)] {
-        let dir = std::env::temp_dir().join(format!("openbot-test-{}", crate::app::random_token()));
+        let dir = std::env::temp_dir().join(format!("rustdot-test-{}", crate::app::random_token()));
         let app = App::open(&dir, Endpoints { github: format!("{server}/{path}"), ..Default::default() }).unwrap();
-        let program = crate::system::bin(&dir, "openbot");
+        let program = crate::system::bin(&dir, "rustdot");
         crate::system::install(&dir).unwrap();
         assert_eq!(crate::system::update_available(&app).await.unwrap().as_deref(), Some("v99.0.0"));
         assert_eq!(crate::system::update(&app).await.is_ok(), installed);

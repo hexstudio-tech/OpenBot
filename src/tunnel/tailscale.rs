@@ -1,4 +1,4 @@
-//! A fixed address without a domain: Tailscale Funnel. On Linux OpenBot runs its own copy of Tailscale as
+//! A fixed address without a domain: Tailscale Funnel. On Linux RustDot runs its own copy of Tailscale as
 //! a normal program, separate from one that may be installed. Elsewhere it uses the installed app.
 use super::{Status, update};
 use crate::{app::App, system};
@@ -108,7 +108,7 @@ async fn daemon(app: &App) -> Result<Option<Child>> {
     tailscale(app).await?; // downloads it
     std::fs::create_dir_all(folder(app))?;
     let socket = folder(app).join("t.sock");
-    // what a previous OpenBot may have left behind, if it was ended abruptly
+    // what a previous RustDot may have left behind, if it was ended abruptly
     let (file, program) = (folder(app).join("pid"), system::bin(&app.dir, "tailscaled"));
     let old = std::fs::read_to_string(&file).unwrap_or_default();
     if !old.is_empty()
@@ -149,7 +149,7 @@ pub async fn run(app: &App) -> Result<()> {
         let mut up = tailscale(app).await?;
         up.arg("up");
         if OWN {
-            up.arg("--hostname=openbot");
+            up.arg("--hostname=rustdot");
         }
         follow(app, up).await?;
         state = status(app).await?;
@@ -209,7 +209,7 @@ fn choose_port(app: &App, shared: &Value) -> Result<u16> {
     free.context("su Tailscale sono già occupate tutte le porte di Funnel (443, 8443 e 10000)")
 }
 
-/// The installed app would go on by itself. OpenBot's own copy ends with it.
+/// The installed app would go on by itself. RustDot's own copy ends with it.
 pub async fn close(app: &App) -> Result<()> {
     let Some(port) = app.db.setting(PORT)?.filter(|_| !OWN && installed().is_some()) else { return Ok(()) };
     let output = tailscale(app).await?.args(["funnel", &format!("--https={port}"), "off"]).output();

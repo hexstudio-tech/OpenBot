@@ -28,7 +28,7 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
       body: raw ? body : body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
-    throw new Error('OpenBot non risponde. Controlla che il computer sia acceso e connesso.')
+    throw new Error('RustDot non risponde. Controlla che il computer sia acceso e connesso.')
   }
   const data = await response.json().catch(() => null)
   if (response.ok) return data

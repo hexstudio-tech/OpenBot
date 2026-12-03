@@ -9,7 +9,7 @@ use anyhow::{Result, bail};
 use serde_json::{Value, json};
 
 /// A ChatGPT plan only accepts tools inside a group.
-const GROUP: &str = "openbot";
+const GROUP: &str = "rustdot";
 
 pub async fn chat(app: &App, cfg: &ModelConfig, request: &Request<'_>, mut on_text: impl FnMut(&str)) -> Result<Reply> {
     let plan = cfg.service == "chatgpt";
@@ -108,7 +108,7 @@ fn body(cfg: &ModelConfig, request: &Request, plan: bool) -> Value {
     });
     let mut tools: Vec<Value> = tools.collect();
     if plan && !tools.is_empty() {
-        let about = "Azioni che OpenBot svolge per l'utente.";
+        let about = "Azioni che RustDot svolge per l'utente.";
         tools = vec![json!({ "type": "namespace", "name": GROUP, "description": about, "tools": tools })];
     }
     let mut body = json!({

@@ -95,7 +95,7 @@ fn start(app: &App) -> Result<String> {
         ("code_challenge", &challenge),
     ];
     match &known {
-        None => params.push(("agent_name_hint", "OpenBot")),
+        None => params.push(("agent_name_hint", "RustDot")),
         Some(a) => {
             params.extend([("id_token_hint", a.id_token.as_str()), ("login_hint", &a.email)]);
             if !a.allowed {
@@ -278,7 +278,7 @@ pub async fn login(State(app): State<Shared>) -> ApiResult {
 /// Where the browser comes back, when it runs on the same computer. `state` proves who started it.
 pub async fn callback(State(app): State<Shared>, Query(answer): Query<Callback>) -> Html<String> {
     let (title, text) = match finish(&app, &answer).await {
-        Ok(()) => ("ChatGPT è collegato", "Puoi chiudere questa pagina e tornare a OpenBot.".to_string()),
+        Ok(()) => ("ChatGPT è collegato", "Puoi chiudere questa pagina e tornare a RustDot.".to_string()),
         Err(error) => ("Accesso non riuscito", format!("{error:#}")),
     };
     let text = text.replace('&', "&amp;").replace('<', "&lt;");

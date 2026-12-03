@@ -78,7 +78,7 @@ export type Prefs = {
 }
 
 export const defaults: Prefs = {
-  name: 'OpenBot', instructions: '', steps: 25,
+  name: 'RustDot', instructions: '', steps: 25,
   mode: 'auto', theme: 'carbone', colors: { light: {}, dark: {} },
   font: 'atkinson', size: 16, density: 'normal', radius: 6, width: 'normal', motion: 'auto', wallpaper: '', veil: 90,
   nav: 'left', navPhone: 'bottom', navIcons: false, sideWidth: 17, recent: true,

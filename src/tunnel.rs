@@ -1,5 +1,5 @@
-//! The public address, through Cloudflare or Tailscale. OpenBot runs Cloudflare's `cloudflared` itself and keeps it alive. Its login
-//! lives in OpenBot's folder, so other tunnels of the same person are never touched.
+//! The public address, through Cloudflare or Tailscale. RustDot runs Cloudflare's `cloudflared` itself and keeps it alive. Its login
+//! lives in RustDot's folder, so other tunnels of the same person are never touched.
 use crate::{
     api::{ApiError, ApiResult},
     app::{App, Shared, random_token},
@@ -136,7 +136,7 @@ async fn reserve(app: &App, name: &str) -> Result<String> {
     let file = credentials(app);
     if !file.exists() {
         // a new name each time: the account may already have a tunnel called like this
-        let tunnel = format!("openbot-{}", &random_token()[..8]);
+        let tunnel = format!("rustdot-{}", &random_token()[..8]);
         ask(app, &["create", "--credentials-file", &file.to_string_lossy(), &tunnel]).await?;
     }
     // Cloudflare refuses, instead of overwriting, when the address is already used by something else
@@ -257,7 +257,7 @@ pub async fn logout(State(app): State<Shared>) -> ApiResult {
     Ok(Json(Value::Null))
 }
 
-/// Forgets the Tailscale account of OpenBot's own copy.
+/// Forgets the Tailscale account of RustDot's own copy.
 pub async fn forget_tailscale(State(app): State<Shared>) -> ApiResult {
     if app.db.setting("tunnel")?.as_deref() == Some("tailscale") {
         app.db.set_setting("tunnel", "off")?;

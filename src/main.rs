@@ -33,16 +33,16 @@ use std::{
 };
 use tokio::net::TcpListener;
 
-const HELP: &str = "OpenBot: agente IA personale sul tuo computer
+const HELP: &str = "RustDot: agente IA personale sul tuo computer
 
-  openbot                  avvia il server e apre l'interfaccia nel browser
-  openbot --background     avvia il server senza aprire il browser
-  openbot autostart        lo avvia da solo all'accensione del computer
-  openbot reset-password   cancella la password e scollega tutti i dispositivi
+  rustdot                  avvia il server e apre l'interfaccia nel browser
+  rustdot --background     avvia il server senza aprire il browser
+  rustdot autostart        lo avvia da solo all'accensione del computer
+  rustdot reset-password   cancella la password e scollega tutti i dispositivi
 
 Variabili d'ambiente:
-  OPENBOT_ADDR   indirizzo e porta (127.0.0.1:7777, o la prima libera dopo)
-  OPENBOT_DATA   cartella dei dati";
+  RUSTDOT_ADDR   indirizzo e porta (127.0.0.1:7777, o la prima libera dopo)
+  RUSTDOT_DATA   cartella dei dati";
 
 /// What to do once the server has stopped.
 #[derive(Clone, Copy, PartialEq)]
@@ -80,7 +80,7 @@ async fn start() -> Result<ExitCode> {
         "" | "--background" | "--service" | "reset-password" => {}
         "autostart" => {
             system::set_autostart(&dir, true).await?;
-            println!("OpenBot si avvierà da solo.");
+            println!("RustDot si avvierà da solo.");
             return Ok(ExitCode::SUCCESS);
         }
         _ => {
@@ -107,7 +107,7 @@ async fn start() -> Result<ExitCode> {
     app.db.set_setting("local_url", &format!("http://{addr}"))?;
     agent::recover(&app)?; // after taking the port: another instance may be working on the same data
     let url = welcome(&app, &format!("http://{addr}"))?;
-    println!("OpenBot è attivo su http://{addr}");
+    println!("RustDot è attivo su http://{addr}");
     tokio::spawn(scheduler::run(app.clone()));
     tunnel::start(&app)?;
     if app.db.setting("awake")?.as_deref() == Some("1")
@@ -134,7 +134,7 @@ async fn start() -> Result<ExitCode> {
         if command == "--service" {
             return Ok(ExitCode::FAILURE); // the system starts it again
         }
-        std::process::Command::new(system::bin(&dir, "openbot")).arg("--background").spawn()?;
+        std::process::Command::new(system::bin(&dir, "rustdot")).arg("--background").spawn()?;
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -153,15 +153,15 @@ fn launched_by_click() -> bool {
 /// The address to open first. Until there is a password it contains the code to choose one.
 fn welcome(app: &app::App, url: &str) -> Result<String> {
     let Some(code) = auth::setup_code(app)? else { return Ok(url.to_string()) };
-    println!("Per configurare OpenBot apri {url}/#/setup?code={code}");
+    println!("Per configurare RustDot apri {url}/#/setup?code={code}");
     println!("Da un altro indirizzo usa il codice {code}");
     Ok(format!("{url}/#/setup?code={code}"))
 }
 
-/// Takes the port, or shows the OpenBot that already has it.
+/// Takes the port, or shows the RustDot that already has it.
 async fn listen(app: &app::App, interactive: bool) -> Result<Option<TcpListener>> {
-    let addresses: Vec<SocketAddr> = match env::var("OPENBOT_ADDR") {
-        Ok(addr) => vec![addr.parse().context("OPENBOT_ADDR non valido")?],
+    let addresses: Vec<SocketAddr> = match env::var("RUSTDOT_ADDR") {
+        Ok(addr) => vec![addr.parse().context("RUSTDOT_ADDR non valido")?],
         Err(_) => (7777..7787).map(|port| ([127, 0, 0, 1], port).into()).collect(),
     };
     for addr in addresses {
@@ -174,7 +174,7 @@ async fn listen(app: &app::App, interactive: bool) -> Result<Option<TcpListener>
             }
             let url = format!("http://{addr}");
             let state = app.http.get(format!("{url}/api/state")).timeout(Duration::from_secs(3)).send().await;
-            if !state.is_ok_and(|r| r.headers().contains_key("x-openbot")) {
+            if !state.is_ok_and(|r| r.headers().contains_key("x-rustdot")) {
                 break; // some other program
             }
             if interactive {
@@ -184,5 +184,5 @@ async fn listen(app: &app::App, interactive: bool) -> Result<Option<TcpListener>
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
     }
-    bail!("porta occupata: chiudi l'altro programma o imposta OPENBOT_ADDR")
+    bail!("porta occupata: chiudi l'altro programma o imposta RUSTDOT_ADDR")
 }

@@ -2,10 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>OpenBot</string>
-  <key>CFBundleIdentifier</key><string>io.github.hexstudio-tech.openbot</string>
-  <key>CFBundleExecutable</key><string>OpenBot</string>
-  <key>CFBundleIconFile</key><string>OpenBot</string>
+  <key>CFBundleName</key><string>RustDot</string>
+  <key>CFBundleIdentifier</key><string>io.github.hexstudio-tech.rustdot</string>
+  <key>CFBundleExecutable</key><string>RustDot</string>
+  <key>CFBundleIconFile</key><string>RustDot</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>VERSION</string>
   <key>CFBundleVersion</key><string>VERSION</string>

@@ -82,13 +82,13 @@ export function NotificationsPanel() {
   })
 
   const content = () => {
-    if (!isSecureContext) return <p>Per ricevere notifiche apri OpenBot da un indirizzo https, come quello del tunnel Cloudflare.</p>
-    if (!supported) return <p>Questo browser non riceve notifiche. Su iPhone e iPad apri OpenBot in Safari, tocca Condividi e «Aggiungi alla schermata Home»: poi aprilo da lì e torna in questa pagina.</p>
-    if (blocked) return <p>Le notifiche di OpenBot sono bloccate su questo dispositivo. Consentile nelle impostazioni del browser o del telefono, poi ricarica la pagina.</p>
+    if (!isSecureContext) return <p>Per ricevere notifiche apri RustDot da un indirizzo https, come quello del tunnel Cloudflare.</p>
+    if (!supported) return <p>Questo browser non riceve notifiche. Su iPhone e iPad apri RustDot in Safari, tocca Condividi e «Aggiungi alla schermata Home»: poi aprilo da lì e torna in questa pagina.</p>
+    if (blocked) return <p>Le notifiche di RustDot sono bloccate su questo dispositivo. Consentile nelle impostazioni del browser o del telefono, poi ricarica la pagina.</p>
     if (!data || active === undefined) return <p className="text-muted">{error ? '' : 'Controllo questo dispositivo…'}</p>
     return (
       <>
-        <p role="status">{active ? 'Questo dispositivo ti avvisa quando una richiesta aspetta la tua conferma.' : 'Ricevi un avviso su questo dispositivo quando una richiesta aspetta la tua conferma, anche a OpenBot chiuso.'}</p>
+        <p role="status">{active ? 'Questo dispositivo ti avvisa quando una richiesta aspetta la tua conferma.' : 'Ricevi un avviso su questo dispositivo quando una richiesta aspetta la tua conferma, anche a RustDot chiuso.'}</p>
         <Button className="self-start" busy={action.busy} onClick={() => (active ? disable(data.key) : enable(data.key))}>
           {active ? 'Disattiva le notifiche' : 'Attiva le notifiche'}
         </Button>

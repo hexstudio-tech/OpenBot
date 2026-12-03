@@ -33,7 +33,7 @@ fn digest(text: &str) -> String {
 /// What identifies the device's session in the database.
 pub fn session_hash(headers: &HeaderMap) -> Option<String> {
     let cookies = headers.get_all(header::COOKIE).iter().filter_map(|v| v.to_str().ok());
-    cookies.flat_map(|c| c.split(';')).find_map(|c| c.trim().strip_prefix("openbot=")).map(digest)
+    cookies.flat_map(|c| c.split(';')).find_map(|c| c.trim().strip_prefix("rustdot=")).map(digest)
 }
 
 fn logged_in(app: &App, headers: &HeaderMap) -> bool {
@@ -85,7 +85,7 @@ pub fn setup_code(app: &App) -> Result<Option<String>> {
     Ok(Some(code))
 }
 
-/// For `openbot reset-password`: also signs out every device.
+/// For `rustdot reset-password`: also signs out every device.
 pub fn reset(app: &App) -> Result<()> {
     app.db.exec("DELETE FROM settings WHERE key IN ('password', 'setup_code')", [])?;
     app.db.exec("DELETE FROM sessions", [])?;
@@ -106,7 +106,7 @@ pub async fn setup(
     Json(body): Json<Setup>,
 ) -> Result<Response, ApiError> {
     check_attempts(&app, &headers)?;
-    let expected = setup_code(&app)?.ok_or(ApiError(StatusCode::CONFLICT, "OpenBot è già configurato".into()))?;
+    let expected = setup_code(&app)?.ok_or(ApiError(StatusCode::CONFLICT, "RustDot è già configurato".into()))?;
     if digest(&body.code) != digest(&expected) {
         record_failure(&app, &headers);
         return Err(ApiError(
@@ -118,7 +118,7 @@ pub async fn setup(
     let hash = hash_password(body.password).await?;
     // of two simultaneous setups only one can win
     if app.db.exec("INSERT OR IGNORE INTO settings VALUES ('password', ?)", [hash])? == 0 {
-        return Err(ApiError(StatusCode::CONFLICT, "OpenBot è già configurato".into()));
+        return Err(ApiError(StatusCode::CONFLICT, "RustDot è già configurato".into()));
     }
     app.db.set_setting("public_url", &url)?;
     app.db.exec("DELETE FROM settings WHERE key = 'setup_code'", [])?;
@@ -173,7 +173,7 @@ async fn hash_password(password: String) -> Result<String, ApiError> {
 async fn check_password(app: &App, headers: &HeaderMap, password: String) -> Result<(), ApiError> {
     check_attempts(app, headers)?;
     let Some(hash) = app.db.setting("password")? else {
-        return Err(ApiError(StatusCode::CONFLICT, "Configura prima OpenBot".into()));
+        return Err(ApiError(StatusCode::CONFLICT, "Configura prima RustDot".into()));
     };
     // counted before the slow check, so parallel attempts cannot slip through
     record_failure(app, headers);
@@ -192,7 +192,7 @@ pub async fn logout(State(app): State<Shared>, headers: HeaderMap) -> Result<Res
         app.db.exec("DELETE FROM push_devices WHERE session = ?", [&session])?;
         app.db.exec("DELETE FROM sessions WHERE token_hash = ?", [session])?;
     }
-    Ok(([(header::SET_COOKIE, "openbot=; Path=/; Max-Age=0")], Json(Value::Null)).into_response())
+    Ok(([(header::SET_COOKIE, "rustdot=; Path=/; Max-Age=0")], Json(Value::Null)).into_response())
 }
 
 fn open_session(app: &App, headers: &HeaderMap) -> Result<Response, ApiError> {
@@ -201,7 +201,7 @@ fn open_session(app: &App, headers: &HeaderMap) -> Result<Response, ApiError> {
     app.db.exec("INSERT INTO sessions VALUES (?, ?)", (digest(&token), now() + SESSION))?;
     let https = headers.get("x-forwarded-proto").is_some_and(|p| p == "https");
     let secure = if https { "; Secure" } else { "" };
-    let cookie = format!("openbot={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={SESSION}{secure}");
+    let cookie = format!("rustdot={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={SESSION}{secure}");
     Ok(([(header::SET_COOKIE, cookie)], Json(Value::Null)).into_response())
 }
 

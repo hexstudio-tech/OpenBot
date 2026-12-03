@@ -1,4 +1,4 @@
-//! Things that need no model: the owner presses a button, OpenBot reads the account and shows the result.
+//! Things that need no model: the owner presses a button, RustDot reads the account and shows the result.
 //! No token is spent until someone asks something about it.
 use crate::{
     agent,

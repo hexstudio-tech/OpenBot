@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Only for CI: opens the finished program like a person would, then checks what depends on the system.
-# Usage: smoke.sh <data folder> <command that opens OpenBot...>
+# Usage: smoke.sh <data folder> <command that opens RustDot...>
 set -euo pipefail
 data=$1; shift
 url=http://127.0.0.1:7777; jar=$(mktemp)
-own="$data/bin/openbot"; [ "${OS:-}" = Windows_NT ] && own="$own.exe"
+own="$data/bin/rustdot"; [ "${OS:-}" = Windows_NT ] && own="$own.exe"
 # the reason is in this file when there is no terminal
 trap 'code=$?; [ $code = 0 ] || { echo "FALLITO (riga $LINENO)"; cat "$data/errore.txt" 2>/dev/null || true; }' EXIT
-up() { for _ in $(seq 60); do curl -fsI "$url/api/state" 2>/dev/null | grep -qi x-openbot && return; sleep 1; done; return 1; }
+up() { for _ in $(seq 60); do curl -fsI "$url/api/state" 2>/dev/null | grep -qi x-rustdot && return; sleep 1; done; return 1; }
 down() { for _ in $(seq 30); do curl -fs "$url/api/state" >/dev/null 2>&1 || return 0; sleep 1; done; return 1; }
 send() { curl -fsS -b "$jar" -c "$jar" -X "$1" "$url$2" -H 'content-type: application/json' -d "$3"; }
 
@@ -23,7 +23,7 @@ send POST /api/setup "{\"code\":\"$code\",\"password\":\"solo-per-la-prova\",\"p
 if [ "$(uname)" != Linux ]; then
   send PUT /api/system '{"autostart":true}' >/dev/null
   send GET /api/system '{}' | grep -q '"autostart":true'
-  if [ "$(uname)" = Darwin ]; then plutil -lint ~/Library/LaunchAgents/io.github.hexstudio-tech.openbot.plist; fi
+  if [ "$(uname)" = Darwin ]; then plutil -lint ~/Library/LaunchAgents/io.github.hexstudio-tech.rustdot.plist; fi
   send PUT /api/system '{"autostart":false}' >/dev/null
   send GET /api/system '{}' | grep -q '"autostart":false'; echo "avvio con il computer"
 fi

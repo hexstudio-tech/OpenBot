@@ -11,7 +11,7 @@ async function compose() {
     pending = (await response.json()).pending
   } catch {
     // signed out, or the server cannot be reached: the notification must appear anyway
-    return { title: 'Una richiesta aspetta te', body: 'Apri OpenBot per vederla.', path: '/' }
+    return { title: 'Una richiesta aspetta te', body: 'Apri RustDot per vederla.', path: '/' }
   }
   if (pending.length === 0) {
     return { title: 'Nessuna richiesta in attesa', body: 'Quando serve la tua conferma, lo vedi qui.', path: '/' }
@@ -21,7 +21,7 @@ async function compose() {
   return { title: `${pending.length} richieste aspettano te`, body: `Ultima: ${last.label}, ${last.title}`, path: '/' }
 }
 
-// the page announces the first notification, which must appear even while looking at OpenBot
+// the page announces the first notification, which must appear even while looking at RustDot
 let first = false
 addEventListener('message', () => (first = true))
 
@@ -31,7 +31,7 @@ async function show() {
     clients.matchAll({ type: 'window' }),
     registration.pushManager.getSubscription(),
   ])
-  // who is looking at OpenBot already sees the request, but Apple blocks sites that stay silent
+  // who is looking at RustDot already sees the request, but Apple blocks sites that stay silent
   const apple = subscription?.endpoint.includes('.push.apple.com/')
   if (!first && !apple && pages.some((page) => page.focused)) return
   first = false

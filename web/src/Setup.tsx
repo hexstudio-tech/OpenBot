@@ -11,7 +11,7 @@ import { TunnelPanel } from './Tunnel'
 import { buttonLink, Copy, Page, Panel, Problem } from './ui'
 
 const steps = [
-  ['Indirizzo', 'Per usare OpenBot dal telefono e da qualsiasi posto.'],
+  ['Indirizzo', 'Per usare RustDot dal telefono e da qualsiasi posto.'],
   ['Modello', 'Il programma che legge le tue richieste. Può girare su questo computer oppure usare un tuo abbonamento o una chiave API.'],
   ['Account', 'Collega solo quello che ti serve. Puoi farlo anche più avanti, dalla pagina Account.'],
   ['Dispositivi', 'Ultimo passo: entra dagli altri dispositivi.'],

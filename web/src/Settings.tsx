@@ -22,7 +22,7 @@ function AddressPanel({ data }: { data: Data }) {
         e.preventDefault()
         void run(async () => { await api('PUT', '/api/settings', { public_url: site, searx_url: searx }); setSaved(true) })
       }} onChange={() => setSaved(false)}>
-        <Field label="Indirizzo pubblico di OpenBot" hint="Lo scrive da solo l’accesso da fuori. Cambialo solo se usi un altro modo per arrivare qui.">
+        <Field label="Indirizzo pubblico di RustDot" hint="Lo scrive da solo l’accesso da fuori. Cambialo solo se usi un altro modo per arrivare qui.">
           {(p) => <input {...p} type="url" required className={input} value={site} onChange={(e) => setSite(e.target.value)} />}
         </Field>
         {site !== location.origin && <Button look="quiet" className="-ml-4" onClick={() => { setSite(location.origin); setSaved(false) }}>Usa {location.origin}</Button>}

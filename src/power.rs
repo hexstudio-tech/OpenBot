@@ -1,5 +1,5 @@
 //! Sleep. A computer that sleeps cannot hear a request from the internet, so there are two ways out:
-//! this one does not fall asleep, or OpenBot runs on a small one that is always on and wakes the big one.
+//! this one does not fall asleep, or RustDot runs on a small one that is always on and wakes the big one.
 use crate::{app::App, system};
 use anyhow::{Context, Result, bail};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -32,8 +32,8 @@ async fn hold() -> Result<AbortHandle> {
         command
     } else {
         let mut command = system::command("systemd-inhibit");
-        command.args(["--what=sleep:idle", "--who=OpenBot", "--why=Riceve richieste da fuori", "--mode=block"]);
-        command.arg("cat"); // ends when its input does: together with OpenBot, however it ends
+        command.args(["--what=sleep:idle", "--who=RustDot", "--why=Riceve richieste da fuori", "--mode=block"]);
+        command.arg("cat"); // ends when its input does: together with RustDot, however it ends
         command
     };
     command.stdin(Stdio::piped());

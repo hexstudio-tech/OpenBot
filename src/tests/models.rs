@@ -146,8 +146,8 @@ async fn opencode_go_speaks_the_dialect_of_each_model() {
     b.until(b.ask("Ciao").await, "idle").await;
     let (path, headers, body) = cloud.log.lock().unwrap().last().unwrap().clone();
     assert_eq!(path, "/opencode/anthropic/v1/messages");
-    assert!(headers["x-opencode-session"].to_str().unwrap().starts_with("openbot-"));
-    assert!(headers["user-agent"].to_str().unwrap().starts_with("openbot/"));
+    assert!(headers["x-opencode-session"].to_str().unwrap().starts_with("rustdot-"));
+    assert!(headers["user-agent"].to_str().unwrap().starts_with("rustdot/"));
     assert!(body.get("fallbacks").is_none());
     b.ok(Method::DELETE, "/api/cloud/opencode", json!({})).await;
     assert_eq!(b.ok(Method::GET, "/api/conversations", Value::Null).await["ready"], false);
@@ -191,7 +191,7 @@ async fn openai(
         "/chatgpt/models" => json!({ "models": [
             { "slug": "gpt-6.2-sol", "display_name": "GPT-6.2 Sol", "visibility": "list" }, { "slug": "x", "visibility": "hide" }] }),
         "/chatgpt/responses" if headers["authorization"] == "Bearer uno" => {
-            let call = json!({ "type": "function_call", "id": "fc_1", "status": "completed", "call_id": "call_9", "namespace": "openbot",
+            let call = json!({ "type": "function_call", "id": "fc_1", "status": "completed", "call_id": "call_9", "namespace": "rustdot",
                 "name": "remember", "arguments": "{\"text\":\"ama il tè\"}" });
             let reasoning = json!({ "type": "reasoning", "id": "rs_1", "summary": [], "encrypted_content": "segreto" });
             return sse(&[

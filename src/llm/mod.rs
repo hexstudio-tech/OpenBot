@@ -90,7 +90,7 @@ pub struct Usage {
 const IDLE: Duration = Duration::from_secs(600);
 // From sleep to a server that answers, with a slow disk.
 const WAKING: Duration = Duration::from_secs(180);
-const AGENT: &str = concat!("openbot/", env!("CARGO_PKG_VERSION"));
+const AGENT: &str = concat!("rustdot/", env!("CARGO_PKG_VERSION"));
 const CUT: &str = "\n\n[La risposta è stata tagliata: ha raggiunto la lunghezza massima.]";
 
 /// Streams a completion. `on_text` receives the whole visible text so far.
@@ -111,7 +111,7 @@ pub async fn chat(
 /// Stable for a conversation, so that services find what they have already processed. Says nothing
 /// about the owner.
 fn session(app: &App, conversation: i64) -> Result<String> {
-    Ok(format!("openbot-{}-{conversation}", app.host_id()?))
+    Ok(format!("rustdot-{}-{conversation}", app.host_id()?))
 }
 
 /// Sends a request, again after a short wait when a service is only busy.

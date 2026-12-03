@@ -18,17 +18,17 @@ export function Access({ setup, code: initial }: { setup: boolean; code: string 
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-4 py-10">
       <img src="/icon.svg" alt="" width={56} height={56} className="mb-6 size-14 rounded-xl" />
-      <h1 className="text-2xl font-bold">{setup ? 'Benvenuto in OpenBot' : `Accedi a ${name}`}</h1>
+      <h1 className="text-2xl font-bold">{setup ? 'Benvenuto in RustDot' : `Accedi a ${name}`}</h1>
       {setup && <p className="mt-2 text-muted">Per prima cosa scegli la password. La userai per entrare da tutti i tuoi dispositivi.</p>}
       <form className="mt-6 space-y-4" onSubmit={(e) => { e.preventDefault(); void submit() }}>
-        {/* the page opened by OpenBot itself already has the code */}
+        {/* the page opened by RustDot itself already has the code */}
         {setup && !initial && (
-          <Field label="Codice di configurazione" hint="È nell’indirizzo che OpenBot apre da solo sul computer, e nel terminale se l’hai avviato da lì.">
+          <Field label="Codice di configurazione" hint="È nell’indirizzo che RustDot apre da solo sul computer, e nel terminale se l’hai avviato da lì.">
             {(p) => <input {...p} required autoComplete="off" spellCheck={false} className={`${input} font-mono`} value={code} onChange={(e) => setCode(e.target.value.trim())} />}
           </Field>
         )}
         {/* lets password managers save the entry */}
-        <input type="text" name="username" autoComplete="username" value="openbot" readOnly hidden />
+        <input type="text" name="username" autoComplete="username" value="rustdot" readOnly hidden />
         <Field label="Password" hint={setup ? 'Almeno 10 caratteri' : undefined}>
           {(p) => (
             <input {...p} required type="password" name="password" minLength={setup ? 10 : undefined} autoComplete={setup ? 'new-password' : 'current-password'} autoFocus className={input} value={password} onChange={(e) => setPassword(e.target.value)} />

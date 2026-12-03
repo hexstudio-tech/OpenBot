@@ -21,7 +21,7 @@ impl<'a> Session<'a> {
         let mut session = Self { http, url, token, id: None };
         let params = json!({
             "protocolVersion": PROTOCOL, "capabilities": {},
-            "clientInfo": { "name": "openbot", "version": env!("CARGO_PKG_VERSION") },
+            "clientInfo": { "name": "rustdot", "version": env!("CARGO_PKG_VERSION") },
         });
         session.request("initialize", params).await?;
         let hello = session.post(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
