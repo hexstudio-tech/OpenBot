@@ -98,6 +98,18 @@ async fn start() -> Result<ExitCode> {
     }
 
     let interactive = command.is_empty();
+    // a development build, or other data, must not take the place of the owner's program
+    if !cfg!(debug_assertions) && env::var_os("RUSTDOT_DATA").is_none() {
+        let added = if interactive { system::install(&dir).map(drop) } else { Ok(()) };
+        if let Err(error) = async {
+            added?;
+            system::add_to_menu(&dir).await
+        }
+        .await
+        {
+            eprintln!("menù delle app: {error:#}");
+        }
+    }
     let Some(listener) = listen(&app, interactive).await? else { return Ok(ExitCode::SUCCESS) };
     let mut addr = listener.local_addr()?;
     if addr.ip().is_unspecified() {

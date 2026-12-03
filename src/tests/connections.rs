@@ -191,6 +191,13 @@ async fn updates_are_installed_only_when_intact() {
     }
 }
 
+#[test]
+fn the_menu_entry_survives_unusual_folders() {
+    let entry = crate::system::menu_entry("/home/a b/50%/$x/rustdot".as_ref(), "/home/a b/icon.png".as_ref());
+    assert!(entry.contains("\nExec=\"/home/a b/50%%/\\\\$x/rustdot\"\n"), "{entry}");
+    assert!(entry.contains("\nIcon=/home/a b/icon.png\n"), "{entry}");
+}
+
 fn hex(bytes: &[u8]) -> String {
     use sha2::Digest;
     sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()

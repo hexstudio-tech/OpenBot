@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=RustDot
+GenericName=AI assistant
+GenericName[it]=Assistente IA
+Comment=Your personal AI agent, on this computer
+Comment[it]=Il tuo agente IA personale, su questo computer
+Exec="PROGRAM"
+Icon=ICON
+Terminal=false
+StartupNotify=false
+Categories=Utility;
+Keywords=ai;agent;assistant;bot;
+Keywords[it]=ia;agente;assistente;bot;incarichi;
