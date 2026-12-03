@@ -1,8 +1,10 @@
-import { FileText, ImagePlus, Paperclip, Send, X } from 'lucide-react'
+import { BookOpenCheck, FileText, ImagePlus, Paperclip, Send, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { api, useAction } from './lib'
 import { usePrefs } from './prefs'
+import { useSkills } from './Skills'
 import { Spinner } from './ui'
+import { Dictate, unlock } from './Voice'
 
 /** Every photo becomes a JPEG: Instagram accepts nothing else, and the conversion drops the GPS position. */
 export async function uploadPhoto(file: File) {
@@ -27,27 +29,41 @@ const uploadFile = async (file: File) => (await api<{ name: string }>('POST', `/
 export const isPhoto = (name: string) => !name.includes('-')
 export const fileName = (name: string) => name.slice(name.indexOf('-') + 1)
 
-export function Composer({ label, placeholder, action, compact, text, setText, onSend }: {
+export function Composer({ label, placeholder, action, compact, skills = true, text, setText, onSend }: {
   label: string
   placeholder: string
   action: string
   /** One row, for the bottom of a conversation. */
   compact?: boolean
+  /** Lets the owner choose a skill. */
+  skills?: boolean
   text: string
   setText: (text: string) => void
-  onSend: (text: string, attachments: string[]) => Promise<unknown>
+  onSend: (text: string, attachments: string[], skill: string) => Promise<unknown>
 }) {
   const [photos, setPhotos] = useState<string[]>([])
   const { busy, error, run } = useAction()
   const photo = useRef<HTMLInputElement>(null)
   const file = useRef<HTMLInputElement>(null)
-  const { enter } = usePrefs()
+  const { enter, readAloud } = usePrefs()
+  const { data: known } = useSkills()
+  const [skill, setSkill] = useState('')
+  const [unheard, setUnheard] = useState('')
+  const dictated = useRef(false)
   const area = useRef<HTMLTextAreaElement>(null)
+  const latest = useRef(text) // what was written while the voice became text stays
+  latest.current = text
 
   const submit = async () => {
     if (busy) return
     if (!text.trim()) return area.current?.focus()
-    if (await run(() => onSend(text.trim(), photos))) {
+    // the answer is read when the question was spoken
+    if (dictated.current) sessionStorage.setItem('dettato', '1')
+    else sessionStorage.removeItem('dettato')
+    if (readAloud !== 'never') unlock()
+    if (await run(() => onSend(text.trim(), photos, skill))) {
+      dictated.current = false
+      setSkill('')
       setText('')
       setPhotos([])
     }
@@ -91,8 +107,15 @@ export function Composer({ label, placeholder, action, compact, text, setText, o
           ))}
         </ul>
       )}
+      {skill && (
+        <p className="flex items-center gap-2 px-3 pt-2 text-sm">
+          <BookOpenCheck className="size-4 shrink-0 text-carbon" aria-hidden /><span className="min-w-0 truncate font-semibold">{skill}</span>
+          <button type="button" aria-label={`Non usare l’abilità ${skill}`} onClick={() => setSkill('')} className="grid size-9 place-items-center rounded-md text-muted hover:bg-ink/6"><X className="size-4" aria-hidden /></button>
+        </p>
+      )}
+      {unheard && <p role="alert" className="px-4 pt-3 text-danger">{unheard}</p>}
       {error && <p role="alert" className="px-4 pt-3 text-danger wrap-anywhere">{error}</p>}
-      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-end p-1.5">
+      <div className="relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-end p-1.5">
         <textarea
           ref={area}
           rows={1}
@@ -112,7 +135,7 @@ export function Composer({ label, placeholder, action, compact, text, setText, o
               void submit()
             }
           }}
-          className={`block field-sizing-content max-h-[40dvh] w-full resize-none bg-transparent px-2 text-base outline-none placeholder:text-muted ${compact ? 'order-2 min-h-11 py-2.5' : 'col-span-3 min-h-24 px-3 pt-2.5'}`}
+          className={`block field-sizing-content max-h-[40dvh] w-full resize-none bg-transparent px-2 text-base outline-none placeholder:text-muted ${compact ? 'min-h-11 py-2.5 max-sm:col-span-3 sm:order-2' : 'col-span-3 min-h-24 px-3 pt-2.5'}`}
         />
         <input ref={photo} type="file" accept="image/*" multiple hidden onChange={(e) => {
           void add([...(e.target.files ?? [])])
@@ -128,10 +151,24 @@ export function Composer({ label, placeholder, action, compact, text, setText, o
               <Icon className="size-5" aria-hidden />
             </button>
           ))}
+          {skills && !!known?.length && (
+            <span className="relative grid size-11 place-items-center rounded-lg text-muted transition-colors hover:bg-ink/6 hover:text-ink has-focus-visible:outline-2 has-focus-visible:outline-carbon">
+              <BookOpenCheck className="size-5" aria-hidden />
+              <select aria-label="Usa un’abilità" title="Usa un’abilità" value={skill} onChange={(e) => { setSkill(e.target.value); area.current?.focus() }} className="absolute inset-0 size-full opacity-0">
+                <option value="">Scelta da sola</option>
+                {known.filter((s) => s.enabled).map((s) => <option key={s.name}>{s.name}</option>)}
+              </select>
+            </span>
+          )}
+          <Dictate onProblem={setUnheard} onText={(heard) => {
+            dictated.current = true
+            setText(latest.current.trim() ? `${latest.current.trimEnd()} ${heard}` : heard)
+            area.current?.focus()
+          }} />
         </span>
-        <button type="submit" disabled={busy} className="order-3 col-start-3 inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg bg-carbon px-3 font-semibold text-on-carbon transition-opacity hover:opacity-90 disabled:opacity-55">
+        <button type="submit" disabled={busy} className="order-3 col-start-3 inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg bg-carbon px-3 whitespace-nowrap font-semibold text-on-carbon transition-opacity hover:opacity-90 disabled:opacity-55">
           {busy ? <Spinner /> : <Send className="size-4" aria-hidden />}
-          <span className={compact ? 'sr-only sm:not-sr-only' : ''}>{action}</span>
+          <span className={compact || action.length > 12 ? 'sr-only sm:not-sr-only' : ''}>{action}</span>
         </button>
       </div>
     </form>

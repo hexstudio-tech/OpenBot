@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { fileName, isPhoto } from './Composer'
-import { api, type Call, describeCron, focusMain, useAction } from './lib'
+import { api, type Call, focusMain, useAction } from './lib'
+import { describeCron } from './schedule'
 
 // also the order in which the fields appear
 const names: Record<string, string> = {
   account: 'Account', action: 'Azione', to: 'A', cc: 'Cc', subject: 'Oggetto', body: 'Testo', text: 'Testo', photo: 'Foto',
-  caption: 'Didascalia', title: 'Titolo', cron: 'Quando', prompt: 'Istruzioni', start: 'Inizio', end: 'Fine', location: 'Luogo', description: 'Descrizione',
+  caption: 'Didascalia', name: 'Nome', title: 'Titolo', frequency: 'Frequenza', day: 'Giorno', time: 'Ora', state: 'Stato', cron: 'Quando', prompt: 'Istruzioni', words: 'Parole che la richiamano', start: 'Inizio', end: 'Fine', location: 'Luogo', description: 'Descrizione',
   attendees: 'Invitati', url: 'Indirizzo', query: 'Ricerca', file: 'File', filename: 'Nome del file', days: 'Giorni di validità', downloads: 'Download massimi',
   password: 'Password', design: 'Disegno',
 }
@@ -44,7 +45,7 @@ export function Slip({ call, withTitle }: { call: Call; withTitle?: boolean }) {
   const fields = Object.entries(call.args)
     .filter(([name, value]) => value !== '' && value != null && !(isId(name) && call.preview))
     .sort(([a], [b]) => rank(a) - rank(b))
-  const editable = fields.filter(([name, value]) => typeof value === 'string' && !isId(name) && !['photo', 'file', 'action', 'account'].includes(name))
+  const editable = fields.filter(([name, value]) => typeof value === 'string' && !isId(name) && !['photo', 'file', 'action', 'account', 'frequency', 'state'].includes(name))
   const answer = async (approve: boolean) => {
     setSigned(approve)
     if (await run(() => api('POST', `/api/calls/${call.id}`, { approve, always: approve && always, args: draft ?? {} }))) focusMain()

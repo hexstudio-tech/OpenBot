@@ -58,6 +58,8 @@ pub async fn detect(http: &Client, url: &str, api_key: &str) -> Option<Value> {
             json!({
                 "name": m["name"],
                 "context": 16384,
+                "size": m["size"],
+                "max": m["details"]["context_length"],
                 // older Ollama versions do not list capabilities: assume the best
                 "tools": capabilities.is_none_or(|c| c.contains(&json!("tools"))),
             })

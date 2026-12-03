@@ -1,4 +1,4 @@
-import { Bell, Bot, Brain, ChevronRight, Globe, LayoutDashboard, type LucideIcon, Palette, Power, Wand } from 'lucide-react'
+import { AudioLines, Bell, Bot, Brain, ChevronRight, Globe, LayoutDashboard, type LucideIcon, Palette, Power, Wand } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { api, useAction, useData } from './lib'
 import { Assistant, Layout, Look, Profile } from './Look'
@@ -8,6 +8,7 @@ import { NotificationsPanel } from './Notifications'
 import { AwakePanel, AutostartPanel, PasswordPanel, ProgramPanel } from './System'
 import { TunnelPanel } from './Tunnel'
 import { Button, Field, input, Page, Panel, Problem } from './ui'
+import { VoicePanel } from './Voice'
 
 export type Data = { model: Model | null; public_url: string; searx_url: string; memories: { id: number; text: string }[]; version: string }
 
@@ -96,6 +97,7 @@ function Index() {
       <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-paper">
         {row('#/impostazioni/modello', Brain, 'Modello', data?.model?.model ?? 'Da scegliere')}
         {row('#/impostazioni/assistente', Bot, 'Assistente', `${prefs.name}: carattere, memoria`)}
+        {row('#/impostazioni/voce', AudioLines, 'Voce', 'Dettatura e risposte lette ad alta voce')}
         {row('#/impostazioni/aspetto', Palette, 'Aspetto', `${themes[prefs.theme].name}: colori, caratteri, sfondo`)}
         {row('#/impostazioni/disposizione', LayoutDashboard, 'Disposizione', 'Menu, pagina iniziale, scorciatoie')}
         {row('#/impostazioni/accesso', Globe, 'Accesso', data?.public_url.startsWith('https') ? data.public_url.replace('https://', '') : 'Da fuori casa, password, dispositivi')}
@@ -111,6 +113,7 @@ export function Settings({ page }: { page: string }) {
   switch (page) {
     case 'modello': return <WithData title="Modello">{(data, reload) => <><ModelPanel current={data.model} reload={reload} /><UsagePanel /></>}</WithData>
     case 'assistente': return <Assistant><MemorySection /></Assistant>
+    case 'voce': return <Page title="Voce" back={back}><VoicePanel /></Page>
     case 'aspetto': return <Look />
     case 'disposizione': return <Layout />
     case 'accesso': return <WithData title="Accesso">{(data) => <><TunnelPanel /><PasswordPanel /><AddressPanel key={data.public_url} data={data} /></>}</WithData>

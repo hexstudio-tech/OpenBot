@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { api, useAction, useData } from './lib'
-import { type Service, ServicePanel } from './Services'
+import { Catalogue } from './Catalogue'
+import type { Service } from './Services'
+import { Skills } from './Skills'
 import { Button, buttonLink, Copy, Field, input, More, Page, Panel, Problem } from './ui'
 
 type Provider = { id: 'google' | 'instagram'; configured: boolean; redirect_uri: string; accounts: { id: number; label: string; error: string | null }[] }
@@ -100,57 +102,29 @@ export function ProviderPanel({ provider, reload }: { provider: Provider; reload
   )
 }
 
-function McpPanel({ servers, reload }: { servers: Data['mcp']; reload: () => void }) {
-  const blank = { name: '', url: '', token: '' }
-  const [form, setForm] = useState(blank)
-  const { busy, error, run } = useAction()
-  const set = (name: keyof typeof blank) => (e: { target: { value: string } }) => setForm({ ...form, [name]: e.target.value })
-  return (
-    <Panel title="Altri servizi (MCP)">
-      <p className="text-muted">Molti servizi offrono un server MCP: con il suo indirizzo RustDot impara a usarli. Per ora funzionano quelli raggiungibili via HTTP, anche con un token.</p>
-      {servers.map((s) => (
-        <div key={s.id} className="flex items-center justify-between gap-3 border-t border-line pt-3">
-          <div className="min-w-0">
-            <p className="truncate font-semibold">{s.name}</p>
-            <p className="truncate text-sm text-muted">Strumenti: {s.tools} · {s.url}</p>
-          </div>
-          <Button look="danger" disabled={busy} onClick={() => {
-            if (confirm(`Togliere ${s.name}?`)) void run(async () => { await api('DELETE', `/api/mcp/${s.id}`); reload() })
-          }}>Togli</Button>
-        </div>
-      ))}
-      <More title="Aggiungi un servizio">
-      <form className="space-y-4" onSubmit={(e) => {
-        e.preventDefault()
-        void run(async () => { await api('POST', '/api/mcp', form); setForm(blank); reload() })
-      }}>
-        <Field label="Nome">{(p) => <input {...p} required className={input} value={form.name} onChange={set('name')} />}</Field>
-        <Field label="Indirizzo">{(p) => <input {...p} required type="url" placeholder="https://esempio.it/mcp" className={input} value={form.url} onChange={set('url')} />}</Field>
-        <Field label="Token (se richiesto)">{(p) => <input {...p} type="password" autoComplete="off" className={input} value={form.token} onChange={set('token')} />}</Field>
-        <Button type="submit" busy={busy}>Aggiungi il servizio</Button>
-      </form>
-      </More>
-      <Problem>{error}</Problem>
-    </Panel>
-  )
-}
-
 const defaults = { always: 'Chiede (consigliato)', sometimes: 'Se serve (consigliato)', never: 'Da solo (consigliato)' }
+
+const views = { servizi: 'Servizi', abilita: 'Abilità', permessi: 'Permessi' } as const
 
 export function Accounts({ query }: { query: URLSearchParams }) {
   const { data, error, reload } = useData<Data>('/api/accounts')
   const action = useAction()
+  const view = (query.get('vista') ?? 'servizi') as keyof typeof views
   const groups = data ? [...new Set(data.tools.map((t) => t.group))] : []
   return (
-    <Page title="Account" intro="RustDot usa solo gli account che colleghi qui. Gli accessi restano cifrati su questo computer.">
+    <Page title="Strumenti" intro="Che cosa può usare RustDot, come fa i lavori e quando deve chiederti il permesso.">
+      <nav aria-label="Viste" className="flex border-b border-line">
+        {Object.entries(views).map(([id, name]) => (
+          <a key={id} href={`#/account?vista=${id}`} aria-current={id === view ? 'page' : undefined} className="-mb-px flex min-h-11 grow items-center justify-center border-b-3 border-transparent px-3 text-muted hover:text-ink aria-[current]:border-carbon aria-[current]:font-semibold aria-[current]:text-ink sm:grow-0 sm:px-5">{name}</a>
+        ))}
+      </nav>
       {query.get('ok') && <p role="status" className="font-semibold text-done">{query.get('ok')} è collegato.</p>}
       {sessionStorage.getItem('configura') && <p><a href={`#/configura?passo=${sessionStorage.getItem('configura')}`} className={buttonLink('primary')}>Torna alla configurazione</a></p>}
       {query.get('errore') && <Problem>Collegamento non riuscito: {query.get('errore')}</Problem>}
       <Problem>{error || action.error}</Problem>
-      {data?.providers.map((p) => <ProviderPanel key={p.id} provider={p} reload={reload} />)}
-      {data?.services.map((s) => <ServicePanel key={s.id} service={s} reload={reload} />)}
-      {data && <McpPanel servers={data.mcp} reload={reload} />}
-      {data && (
+      {data && view === 'servizi' && <Catalogue data={data} reload={reload} open={query.get('apri') ?? ''} />}
+      {data && view === 'abilita' && <Skills groups={groups.filter((g) => !['Memoria', 'Automazioni'].includes(g))} />}
+      {data && view === 'permessi' && (
         <Panel title="Permessi">
           <p className="text-muted">Cosa può fare da solo e cosa deve chiederti. Spegni gli strumenti che non usi: i modelli piccoli lavorano meglio con poche scelte. «Se serve» vuol dire che chiede quando l’incarico ha già letto dati privati o testi scritti da altri.</p>
           <div>

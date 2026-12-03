@@ -79,7 +79,14 @@ async fn start(app: &App, cfg: &ModelConfig, with: (String, String, usize)) -> R
     loop {
         tokio::time::sleep(Duration::from_millis(500)).await;
         if child.try_wait()?.is_some() || begin.elapsed() > limit {
-            bail!("il motore del modello si è fermato. Le sue ultime parole: {}", last_lines(&log));
+            let words = last_lines(&log);
+            if words.contains("unknown model architecture") {
+                bail!(
+                    "questo llama.cpp è più vecchio del modello e non lo conosce. In Impostazioni, Modello, \
+                     «Scarica un altro modello» installa la copia aggiornata"
+                );
+            }
+            bail!("il motore del modello si è fermato. Le sue ultime parole: {words}");
         }
         let health = app.http.get(format!("{url}/health")).timeout(Duration::from_secs(5)).send().await;
         if health.is_ok_and(|r| r.status().is_success()) {
