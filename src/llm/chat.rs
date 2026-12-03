@@ -22,6 +22,9 @@ pub async fn chat(app: &App, cfg: &ModelConfig, request: &Request<'_>, mut on_te
     } else {
         body["messages"] = request.messages.iter().map(|m| to_openai(m, cfg)).collect();
         body["stream_options"] = json!({ "include_usage": true });
+        if !cfg.engine.is_empty() {
+            body["max_tokens"] = json!(reply_budget(cfg.context)); // small models may never end
+        }
         if !cfg.effort.is_empty() {
             body["reasoning_effort"] = json!(cfg.effort);
         }

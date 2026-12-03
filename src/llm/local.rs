@@ -1,17 +1,20 @@
 //! Servers on the owner's own computers: which models they have, and downloading new ones.
 use super::IDLE;
+use crate::download::Progress;
 use anyhow::{Context, Result, bail};
 use futures_util::StreamExt;
 use reqwest::Client;
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
-/// Makes Ollama download a model. `on_progress` receives the percentage of the current file.
-pub async fn pull(http: &Client, url: &str, model: &str, mut on_progress: impl FnMut(u64)) -> Result<()> {
+/// Makes Ollama download a model. It ends when the connection closes, so dropping this stops it.
+pub async fn pull(http: &Client, url: &str, model: &str, progress: &Progress) -> Result<()> {
     let request = http.post(format!("{url}/api/pull")).json(&json!({ "model": model }));
     let response = request.send().await.context("Ollama non risponde")?;
     let mut stream = response.bytes_stream();
-    let (mut buffer, mut done, mut shown) = (Vec::new(), false, 0);
+    let (mut buffer, mut done) = (Vec::new(), false);
+    // a model is made of several files, each counted by itself
+    let mut files: HashMap<String, u64> = HashMap::new();
     while let Some(chunk) = tokio::time::timeout(IDLE, stream.next()).await.context("lo scaricamento si è fermato")? {
         buffer.extend_from_slice(&chunk.context("scaricamento interrotto: riprova, riparte da dove era")?);
         while let Some(end) = buffer.iter().position(|b| *b == b'\n') {
@@ -21,12 +24,11 @@ pub async fn pull(http: &Client, url: &str, model: &str, mut on_progress: impl F
                 bail!("{error}");
             }
             done |= event["status"] == "success";
-            // small files follow the big one: never go back
-            if let (Some(total @ 1..), Some(now)) = (event["total"].as_u64(), event["completed"].as_u64())
-                && now * 100 / total > shown
-            {
-                shown = now * 100 / total;
-                on_progress(shown);
+            if let (Some(file), Some(now)) = (event["digest"].as_str(), event["completed"].as_u64()) {
+                files.insert(file.to_string(), now);
+                progress.done(files.values().sum());
+            } else if event["status"].as_str().is_some_and(|s| s.starts_with("verifying")) {
+                progress.phase("check", 0);
             }
         }
     }

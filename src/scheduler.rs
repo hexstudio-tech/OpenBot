@@ -1,4 +1,4 @@
-use crate::{actions, agent, app::Shared, oauth};
+use crate::{actions, agent, app::Shared, engine, oauth};
 use anyhow::{Context, Result};
 use chrono::Local;
 use croner::Cron;
@@ -25,6 +25,7 @@ pub async fn run(app: Shared) {
         {
             eprintln!("rinnovo account: {error:#}");
         }
+        engine::rest(&app).await;
         ticks = ticks.wrapping_add(1);
         tokio::time::sleep(Duration::from_secs(20)).await;
     }

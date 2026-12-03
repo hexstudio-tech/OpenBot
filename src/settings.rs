@@ -3,7 +3,7 @@ use crate::{
     End,
     api::{ApiError, ApiResult, clean_url},
     app::Shared,
-    chatgpt,
+    chatgpt, engine,
     llm::{self, services},
     power, system,
 };
@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 pub async fn read(State(app): State<Shared>) -> ApiResult {
     let model = app.model()?.map(|m| {
         json!({ "kind": m.kind, "url": m.url, "model": m.model, "context": m.context, "service": m.service,
-            "effort": m.effort, "thinking": m.thinking, "mac": m.mac })
+            "effort": m.effort, "thinking": m.thinking, "mac": m.mac, "engine": m.engine })
     });
     Ok(Json(json!({
         "model": model,
@@ -42,13 +42,19 @@ pub async fn save(State(app): State<Shared>, Json(s): Json<Settings>) -> ApiResu
 }
 
 pub async fn save_model(State(app): State<Shared>, Json(mut m): Json<llm::ModelConfig>) -> ApiResult {
-    if m.service.is_empty() {
+    let known = if !m.engine.is_empty() {
+        (m.url, m.service, m.kind) = (String::new(), String::new(), engine::dialect(&m.engine).into());
+        if !engine::models(&app)?.iter().any(|v| v["engine"] == *m.engine && v["name"] == *m.model) {
+            return Err(ApiError::bad("Questo modello non è su questo computer: scaricalo prima"));
+        }
+        &["openai", "text"][..]
+    } else if m.service.is_empty() {
         m.url = model_url(&m.url)?;
+        &["ollama", "openai"][..]
     } else {
         services::complete(&app, &mut m)?;
-    }
-    let known =
-        if m.service.is_empty() { &["ollama", "openai"][..] } else { &["openai", "responses", "anthropic", "program"] };
+        &["openai", "responses", "anthropic", "program"][..]
+    };
     // a name that starts with a dash would be an option for Claude Code
     if m.model.trim().is_empty() || m.model.starts_with('-') || !known.contains(&m.kind.as_str()) {
         return Err(ApiError::bad("Scegli un modello"));
@@ -65,11 +71,13 @@ pub async fn save_model(State(app): State<Shared>, Json(mut m): Json<llm::ModelC
     // the page never receives the key, so an empty one means "the same", but only for the same server
     if m.api_key.is_empty()
         && m.service.is_empty()
+        && m.engine.is_empty()
         && let Some(old) = app.model()?.filter(|o| o.url == m.url)
     {
         m.api_key = old.api_key;
     }
     app.db.set_setting("model", &app.db.encrypt(&serde_json::to_string(&m)?)?)?;
+    engine::stop(&app, Some(&m)).await;
     app.changed(None);
     Ok(Json(Value::Null))
 }
@@ -80,43 +88,6 @@ pub struct Server {
     url: String,
     #[serde(default)]
     api_key: String,
-}
-
-pub async fn pull_state(State(app): State<Shared>) -> ApiResult {
-    Ok(Json(app.pull.lock().unwrap().clone()))
-}
-
-#[derive(Deserialize)]
-pub struct Pull {
-    url: String,
-    model: String,
-}
-
-/// Goes on even if the page is closed.
-pub async fn pull(State(app): State<Shared>, Json(p): Json<Pull>) -> ApiResult {
-    let (url, model) = (model_url(&p.url)?, p.model.trim().to_string());
-    if model.is_empty() {
-        return Err(ApiError::bad("Scrivi il nome del modello"));
-    }
-    {
-        let mut state = app.pull.lock().unwrap();
-        if state["percent"].is_u64() {
-            return Err(ApiError::bad("Sto già scaricando un modello"));
-        }
-        *state = json!({ "model": model, "percent": 0 });
-    }
-    let update = |app: &Shared, state: Value| {
-        *app.pull.lock().unwrap() = state;
-        app.emit(json!({ "type": "pull" }));
-    };
-    update(&app, json!({ "model": model, "percent": 0 }));
-    tokio::spawn(async move {
-        let progress = |percent| update(&app, json!({ "model": model, "percent": percent }));
-        let result = llm::pull(&app.http, &url, &model, progress).await;
-        let error = result.err().map(|e| format!("{e:#}"));
-        update(&app, json!({ "model": model, "done": error.is_none(), "error": error }));
-    });
-    Ok(Json(Value::Null))
 }
 
 /// Models offered by one server, or by those found at the usual local ports.

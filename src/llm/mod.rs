@@ -10,7 +10,7 @@ pub mod services;
 pub use local::{detect, pull};
 pub use program::status as program_status;
 
-use crate::{app::App, power};
+use crate::{app::App, engine, power};
 use anyhow::{Context, Result, bail};
 use futures_util::StreamExt;
 use reqwest::{RequestBuilder, Response, StatusCode};
@@ -20,7 +20,8 @@ use std::time::{Duration, Instant};
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct ModelConfig {
-    /// The dialect: "ollama", "openai" (chat completions), "responses", "anthropic", or "program" for
+    /// The dialect: "ollama", "openai" (chat completions), "responses", "anthropic", "text" for
+    /// models without tools, or "program" for
     /// the owner's own Claude Code.
     pub kind: String,
     #[serde(default)]
@@ -41,6 +42,9 @@ pub struct ModelConfig {
     /// Network card of the computer with the model, when it may be asleep.
     #[serde(default)]
     pub mac: String,
+    /// One of `engine::ALL` when RustDot itself starts the program with the model.
+    #[serde(default)]
+    pub engine: String,
 }
 
 impl ModelConfig {
@@ -100,7 +104,15 @@ pub async fn chat(
     request: &Request<'_>,
     on_text: impl FnMut(&str) + Send,
 ) -> Result<Reply> {
+    let started;
+    let cfg = if cfg.engine.is_empty() {
+        cfg
+    } else {
+        started = engine::ready(app, cfg, request.conversation).await?;
+        &started
+    };
     match cfg.kind.as_str() {
+        "text" => program::chat_in_text(app, cfg, request, on_text).await,
         "anthropic" => anthropic::chat(app, cfg, request, on_text).await,
         "responses" => responses::chat(app, cfg, request, on_text).await,
         "program" => program::chat(app, cfg, request, on_text).await,

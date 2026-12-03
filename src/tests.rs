@@ -22,6 +22,7 @@ use std::{
 
 mod away;
 mod connections;
+mod downloads;
 mod models;
 
 #[derive(Default)]
@@ -140,6 +141,8 @@ fn open(dir: &std::path::Path, fake: &str) -> Shared {
             figma: at("/figma"),
             openai_auth: at("/openai"),
             models: at("/models"),
+            huggingface: at("/hf"),
+            ollama: at("/registry"),
             ..Default::default()
         },
     )
@@ -149,7 +152,8 @@ fn open(dir: &std::path::Path, fake: &str) -> Shared {
 impl Bench {
     async fn new() -> Self {
         let fake_state = Arc::new(Fake::default());
-        let fake_url = listen(Router::new().fallback(fake).with_state(fake_state.clone())).await;
+        let fake_url =
+            listen(Router::new().merge(downloads::routes()).fallback(fake).with_state(fake_state.clone())).await;
         let dir = std::env::temp_dir().join(format!("rustdot-test-{}", crate::app::random_token()));
         let app = open(&dir, &fake_url);
         let url = listen(api::router(app.clone())).await;

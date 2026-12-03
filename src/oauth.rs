@@ -21,6 +21,9 @@ pub struct Endpoints {
     pub figma: String,
     pub github: String,
     pub openai_auth: String,
+    pub huggingface: String,
+    /// The registry of Ollama's library.
+    pub ollama: String,
     /// Replaces the address of every model service, when not empty.
     pub models: String,
 }
@@ -41,6 +44,8 @@ impl Default for Endpoints {
             figma: "https://api.figma.com".into(),
             github: "https://api.github.com".into(),
             openai_auth: "https://auth.openai.com".into(),
+            huggingface: "https://huggingface.co".into(),
+            ollama: "https://registry.ollama.ai".into(),
             models: String::new(),
         }
     }

@@ -158,3 +158,32 @@ Limite dichiarato: chi controlla il tuo utente sul computer controlla anche Rust
 - [x] Abbonamenti, servizi a chiave, azioni senza modello, Tailscale, sospensione
 - [ ] Prova con Cloudflare (indirizzo fisso), Tailscale, Gokapi e Figma reali
 - [ ] Prova con un piano ChatGPT, OpenCode Go e chiavi API reali, e di Wake-on-LAN su un computer vero
+
+## 9. Versione 0.4.0
+
+### Problemi segnalati
+
+| # | Problema | Causa | Soluzione |
+| --- | --- | --- | --- |
+| 1 | La scelta del modello non guida | Tre nomi fissi, nessuna idea del computer | Componenti letti dal computer e correggibili, tre scelte pronte per taglia, giudizio su ogni modello |
+| 2 | Si può usare solo ciò che è già avviato | RustDot cerca server, non ne avvia | Motore a scelta: Ollama, llama.cpp avviato da RustDot, vLLM, AirLLM |
+| 3 | Lo scaricamento non si ferma e mostra un avanzamento falso | Nessuna interruzione, percentuale del singolo file | Interruzione vera, byte totali letti dal manifesto, fasi, controllo finale |
+| 4 | Non si sa da dove arrivano i modelli | Una sola fonte, non detta | Libreria di Ollama, Unsloth e tutto Hugging Face, con la fonte sempre scritta |
+| 5 | Il contesto è un numero senza significato | Solo un suggerimento | Usi coperti da ogni valore e memoria che occupa |
+| 6 | Mancano Qwen, Kimi, GLM, DeepSeek | Non previsti | Abbonamento e chiave API, con le regole di ogni piano |
+| 7 | Strumenti difficili da scegliere | Un elenco lungo di moduli | Catalogo a schede, con servizi pronti da aggiungere |
+| 8 | Il modello riparte ogni volta da zero | Solo strumenti, nessun metodo | Abilità: procedure pronte che entrano quando servono, modificabili |
+| 9 | Le automazioni sono difficili da scrivere | Solo un modulo; nella chat un cron che i modelli piccoli sbagliano | Conversazione nella pagina, orari in parole, strumenti per leggerle, cambiarle e provarle |
+| 10 | Manca la voce | Non prevista | Dettatura da correggere e lettura delle risposte, sul computer, senza servizi esterni |
+
+### Decisioni
+
+- **Il motore parte quando serve.** Come per un computer da svegliare: la prima richiesta lo avvia e aspetta.
+  Così la memoria video resta libera e non c'è un altro servizio da tenere d'occhio.
+- **AirLLM è l'ultima scelta, non la prima.** Rilegge il modello dal disco per ogni parola. Se il modello entra
+  nella RAM, llama.cpp è molto più veloce. L'interfaccia lo dice prima di installarlo.
+- **I modelli senza strumenti** usano lo stesso protocollo testuale di Claude Code.
+- **Gli abbonamenti hanno regole diverse.** Kimi ammette altri programmi che dicono chi sono. GLM e Qwen li
+  limitano a un elenco in cui RustDot non c'è: si possono collegare, ma l'avviso viene prima della chiave.
+- **React Bits non entra nel codice.** La sua licenza vieta di ridistribuire i componenti, anche adattati, e
+  questo progetto è MIT. Gli effetti utili sono scritti da capo in CSS e rispettano «riduci il movimento».

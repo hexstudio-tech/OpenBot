@@ -63,6 +63,23 @@ pub async fn chat(app: &App, cfg: &ModelConfig, request: &Request<'_>, mut on_te
     result
 }
 
+/// The same way of writing actions, for models that cannot use tools by themselves.
+pub async fn chat_in_text(
+    app: &App,
+    cfg: &ModelConfig,
+    request: &Request<'_>,
+    mut on_text: impl FnMut(&str) + Send,
+) -> Result<Reply> {
+    let (system, text) = prompt(request);
+    let messages = [json!({ "role": "system", "content": system }), json!({ "role": "user", "content": text })];
+    let request = Request { conversation: request.conversation, messages: &messages, tools: &[] };
+    let mut reply = super::chat::chat(app, cfg, &request, |text| on_text(visible(text))).await?;
+    reply.calls = actions(&reply.text);
+    reply.text = visible(&reply.text).trim().to_string();
+    reply.raw = Value::Null;
+    Ok(reply)
+}
+
 async fn run(mut command: Command, conversation: &str, on_text: &mut impl FnMut(&str)) -> Result<Reply> {
     let mut child = command.spawn().context("Claude Code non parte")?;
     let mut stdin = child.stdin.take().context("Claude Code senza ingresso")?;

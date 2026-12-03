@@ -203,27 +203,3 @@ fn hex(bytes: &[u8]) -> String {
     use sha2::Digest;
     sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
-
-#[tokio::test]
-async fn models_are_downloaded_with_progress() {
-    async fn ollama(body: String) -> String {
-        if body.contains("ignoto") {
-            return "{\"status\":\"pulling manifest\"}\n{\"error\":\"pull model manifest: file does not exist\"}\n"
-                .into();
-        }
-        [
-            "{\"status\":\"pulling manifest\"}",
-            "{\"total\":200,\"completed\":90}",
-            "{\"total\":200,\"completed\":200}",
-            "{\"total\":10,\"completed\":1}",
-            "{\"status\":\"success\"}\n",
-        ]
-        .join("\n")
-    }
-    let url = listen(Router::new().route("/api/pull", axum::routing::post(ollama))).await;
-    let (http, mut seen) = (reqwest::Client::new(), Vec::new());
-    crate::llm::pull(&http, &url, "qwen3:4b", |p| seen.push(p)).await.unwrap();
-    assert_eq!(seen, [45, 100]);
-    let error = crate::llm::pull(&http, &url, "ignoto", |_| {}).await.unwrap_err();
-    assert!(error.to_string().contains("does not exist"));
-}

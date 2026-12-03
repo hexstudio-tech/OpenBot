@@ -1,7 +1,8 @@
 use crate::{
     actions, agent,
     app::{App, Shared},
-    auth, chatgpt, oauth, push, scheduler, serve, services, settings, tools, tunnel,
+    auth, chatgpt, download, engine, hardware, library, oauth, push, scheduler, serve, services, settings, tools,
+    tunnel,
 };
 use axum::{
     Json, Router,
@@ -71,7 +72,13 @@ pub fn router(app: Shared) -> Router {
         .route("/api/cloud/{id}", get(settings::cloud_models).put(settings::cloud_key).delete(settings::cloud_remove))
         .route("/api/chatgpt/login", post(chatgpt::login).put(chatgpt::paste))
         .route("/api/usage", get(settings::usage))
-        .route("/api/models/pull", get(settings::pull_state).post(settings::pull))
+        .route("/api/hardware", get(hardware::read).put(hardware::save))
+        .route("/api/download", get(download::state).delete(download::stop))
+        .route("/api/library", get(library::search).post(library::fetch))
+        .route("/api/library/versions", get(library::versions))
+        .route("/api/engine", get(engine::read))
+        .route("/api/engine/model", delete(engine::delete_model))
+        .route("/api/engine/{id}", post(engine::install).delete(engine::remove))
         .route("/api/memories/{id}", delete(settings::delete_memory))
         .route("/api/push", get(push::key).put(push::subscribe).delete(push::unsubscribe))
         .route("/api/prefs", get(settings::prefs).put(settings::save_prefs))
