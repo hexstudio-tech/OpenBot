@@ -1,5 +1,5 @@
 //! What differs between Linux, macOS and Windows: folders, browser, start at login, downloads.
-use crate::app::App;
+use crate::{app::App, download::File};
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -85,16 +85,26 @@ fn replace(path: &Path, bytes: &[u8]) -> Result<()> {
     Ok(fs::rename(new, path)?)
 }
 
-/// Downloads a file of the latest release on GitHub and checks it against the published digest.
-pub async fn download(app: &App, repository: &str, asset: &str) -> Result<Vec<u8>> {
-    let release = release(app, repository).await?;
-    let file = release["assets"].as_array().into_iter().flatten().find(|a| a["name"] == asset);
-    let file = file.with_context(|| format!("{repository} non pubblica {asset}"))?;
+/// A file of a release on GitHub, with its published digest. `release` is "latest" or "tags/…".
+pub async fn asset(app: &App, repository: &str, release: &str, name: &str) -> Result<File> {
+    let release = self::release(app, repository, release).await?;
+    let file = release["assets"].as_array().into_iter().flatten().find(|a| a["name"] == name);
+    let file = file.with_context(|| format!("{repository} non pubblica {name}"))?;
     let digest = file["digest"].as_str().and_then(|d| d.strip_prefix("sha256:"));
-    let digest = digest.context("la versione pubblicata non ha un'impronta da verificare")?;
-    let url = file["browser_download_url"].as_str().context("versione senza indirizzo")?;
-    let bytes = app.http.get(url).header("user-agent", "rustdot").send().await?.error_for_status()?.bytes().await?;
-    if Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect::<String>() != digest {
+    Ok(File {
+        url: file["browser_download_url"].as_str().context("versione senza indirizzo")?.into(),
+        to: PathBuf::new(),
+        size: file["size"].as_u64().unwrap_or(0),
+        sha256: digest.context("la versione pubblicata non ha un'impronta da verificare")?.into(),
+    })
+}
+
+/// Downloads a file of the latest release on GitHub and checks it against the published digest.
+pub async fn download(app: &App, repository: &str, name: &str) -> Result<Vec<u8>> {
+    let file = asset(app, repository, "latest", name).await?;
+    let response = app.http.get(file.url).header("user-agent", "rustdot").send().await?;
+    let bytes = response.error_for_status()?.bytes().await?;
+    if Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect::<String>() != file.sha256 {
         bail!("il file scaricato è diverso da quello pubblicato: riprova");
     }
     Ok(bytes.to_vec())
@@ -139,6 +149,36 @@ pub async fn unpack(dir: &Path, archive: &[u8], depth: usize, names: &[&str]) ->
         replace(&bin(dir, name), &fs::read(folder.join(name))?)?;
     }
     Ok(fs::remove_dir_all(folder)?)
+}
+
+/// Any archive into a folder. Every system has a `tar`; the one of Windows opens .zip too.
+pub async fn extract(archive: &Path, folder: &Path) -> Result<()> {
+    run("tar", &["-xf", &archive.to_string_lossy(), "-C", &folder.to_string_lossy()]).await
+}
+
+/// The program that prepares Python environments: the one already installed, or the latest.
+pub async fn uv(app: &App) -> Result<PathBuf> {
+    let own = bin(&app.dir, "uv");
+    if own.is_file() {
+        return Ok(own);
+    }
+    if let Some(found) = find("uv") {
+        return Ok(found);
+    }
+    let system = if cfg!(windows) { "pc-windows-msvc.zip" } else { "unknown-linux-gnu.tar.gz" };
+    let asset = format!("uv-{}-{system}", env::consts::ARCH);
+    let bytes = download(app, "astral-sh/uv", &asset).await.context("non riesco a scaricare uv")?;
+    let folder = app.dir.join("bin/unpacked");
+    fs::remove_dir_all(&folder).ok(); // there only after an interruption
+    fs::create_dir_all(&folder)?;
+    let archive = folder.join("archive");
+    fs::write(&archive, bytes)?;
+    extract(&archive, &folder).await?;
+    let name = executable("uv");
+    let inside = folder.join(asset.trim_end_matches(".tar.gz")).join(&name);
+    replace(&own, &fs::read(if inside.exists() { inside } else { folder.join(name) })?)?;
+    fs::remove_dir_all(folder)?;
+    Ok(own)
 }
 
 const WINDOWS_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
@@ -282,7 +322,7 @@ const REPOSITORY: &str = "hexstudio-tech/RustDot";
 
 /// The latest published version, if newer than this one.
 pub async fn update_available(app: &App) -> Result<Option<String>> {
-    let latest = release(app, REPOSITORY).await?["tag_name"].as_str().unwrap_or("").to_string();
+    let latest = release(app, REPOSITORY, "latest").await?["tag_name"].as_str().unwrap_or("").to_string();
     Ok(newer(&latest, env!("CARGO_PKG_VERSION")).then_some(latest))
 }
 
@@ -297,8 +337,8 @@ pub async fn update(app: &App) -> Result<()> {
     install_bytes(&app.dir, &bytes, version.trim_start_matches('v'))
 }
 
-async fn release(app: &App, repository: &str) -> Result<Value> {
-    let url = format!("{}/repos/{repository}/releases/latest", app.endpoints.github);
+async fn release(app: &App, repository: &str, which: &str) -> Result<Value> {
+    let url = format!("{}/repos/{repository}/releases/{which}", app.endpoints.github);
     let response = app.http.get(url).header("user-agent", "rustdot").timeout(Duration::from_secs(20)).send().await?;
     Ok(response.error_for_status()?.json().await?)
 }

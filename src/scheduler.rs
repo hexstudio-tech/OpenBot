@@ -1,4 +1,4 @@
-use crate::{actions, agent, app::Shared, oauth};
+use crate::{actions, agent, app::Shared, engine, oauth};
 use anyhow::{Context, Result};
 use chrono::Local;
 use croner::Cron;
@@ -25,6 +25,7 @@ pub async fn run(app: Shared) {
         {
             eprintln!("rinnovo account: {error:#}");
         }
+        engine::rest(&app).await;
         ticks = ticks.wrapping_add(1);
         tokio::time::sleep(Duration::from_secs(20)).await;
     }
@@ -55,7 +56,7 @@ pub fn start(app: &Shared, automation: &Value) -> Result<i64> {
     let id = automation["id"].as_i64().context("automazione senza id")?;
     // scheduled first: a failure below must not restart it every 20 seconds
     app.db.exec(
-        "UPDATE automations SET last_run = unixepoch(), next_run = ? WHERE id = ?",
+        "UPDATE automations SET last_run = unixepoch(), next_run = ?, enabled = enabled AND NOT once WHERE id = ?",
         (next_run(text("cron")).ok(), id),
     )?;
     if !text("action").is_empty() {
@@ -69,7 +70,7 @@ pub fn start(app: &Shared, automation: &Value) -> Result<i64> {
         )?;
         return actions::start(app, text("action"), Some(text("title")), text("prompt"), Some(id));
     }
-    agent::create(app, text("title"), text("prompt"), &[], Some(id))
+    agent::create(app, text("title"), text("prompt"), &[], "", Some(id))
 }
 
 #[cfg(test)]

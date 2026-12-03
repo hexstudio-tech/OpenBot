@@ -44,6 +44,9 @@ export const fonts = {
 export const widths = { narrow: ['Stretta', '34rem'], normal: ['Media', '42rem'], wide: ['Larga', '60rem'], full: ['Tutta la finestra', '200rem'] } as const
 export const densities = { compact: ['Compatta', 0.215], normal: ['Comoda', 0.25], airy: ['Ampia', 0.29] } as const
 
+/** Those that the reading voices know. */
+export const languages = 'ar bg cs da de el en es et fi fr hi hr hu id it ja ko lt lv nl pl pt ro ru sk sl sv tr uk vi'.split(' ')
+
 export type SectionId = 'incarichi' | 'automazioni' | 'account' | 'impostazioni'
 export type BlockId = 'new' | 'actions' | 'shortcuts' | 'recent' | 'next'
 export type Placed<T> = { id: T; on: boolean }
@@ -74,6 +77,11 @@ export type Prefs = {
   home: Placed<BlockId>[]
   shortcuts: string[]
   enter: 'auto' | 'send' | 'newline'
+  /** One of the ten voices, its speed, the language it reads and when it starts alone. */
+  voice: number
+  voiceSpeed: number
+  voiceLang: string
+  readAloud: 'never' | 'dictated' | 'always'
   css: string
 }
 
@@ -85,6 +93,7 @@ export const defaults: Prefs = {
   sections: [{ id: 'incarichi', on: true }, { id: 'automazioni', on: true }, { id: 'account', on: true }, { id: 'impostazioni', on: true }],
   home: [{ id: 'new', on: true }, { id: 'actions', on: true }, { id: 'shortcuts', on: true }, { id: 'next', on: false }, { id: 'recent', on: true }],
   shortcuts: [], enter: 'auto', css: '',
+  voice: 0, voiceSpeed: 1, voiceLang: 'it', readAloud: 'never',
 }
 
 const isColor = (c: unknown): c is string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)
@@ -127,6 +136,10 @@ export function clean(raw: unknown): Prefs {
     shortcuts: (Array.isArray(r.shortcuts) ? r.shortcuts : []).map((s: unknown) => string(s, 2000)).filter((s: string) => s.trim()).slice(0, 20),
     enter: among(r.enter, ['auto', 'send', 'newline'], d.enter),
     css: string(r.css, 40_000),
+    voice: Math.round(clamp(r.voice, 0, 9, d.voice)),
+    voiceSpeed: clamp(r.voiceSpeed, 0.5, 2, d.voiceSpeed),
+    voiceLang: among(r.voiceLang, languages, d.voiceLang),
+    readAloud: among(r.readAloud, ['never', 'dictated', 'always'], d.readAloud),
   }
 }
 

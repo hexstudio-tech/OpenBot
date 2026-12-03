@@ -8,7 +8,11 @@ mod app;
 mod auth;
 mod chatgpt;
 mod db;
+mod download;
+mod engine;
+mod hardware;
 mod history;
+mod library;
 mod llm;
 mod oauth;
 mod power;
@@ -17,11 +21,13 @@ mod scheduler;
 mod serve;
 mod services;
 mod settings;
+mod skills;
 mod system;
 #[cfg(test)]
 mod tests;
 mod tools;
 mod tunnel;
+mod voice;
 
 use anyhow::{Context, Result, bail};
 use std::{

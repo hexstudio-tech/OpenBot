@@ -1,9 +1,9 @@
 import { useEffect } from 'react'
-import { type Data as Accounts, ProviderPanel } from './Accounts'
+import type { Data as Accounts } from './Accounts'
+import { Catalogue } from './Catalogue'
 import { useData } from './lib'
 import { usePrefs } from './prefs'
 import { NotificationsPanel } from './Notifications'
-import { ServicePanel } from './Services'
 import { ModelPanel } from './Model'
 import type { Data } from './Settings'
 import { AwakePanel, AutostartPanel } from './System'
@@ -13,7 +13,7 @@ import { buttonLink, Copy, Page, Panel, Problem } from './ui'
 const steps = [
   ['Indirizzo', 'Per usare RustDot dal telefono e da qualsiasi posto.'],
   ['Modello', 'Il programma che legge le tue richieste. Può girare su questo computer oppure usare un tuo abbonamento o una chiave API.'],
-  ['Account', 'Collega solo quello che ti serve. Puoi farlo anche più avanti, dalla pagina Account.'],
+  ['Strumenti', 'Collega solo quello che ti serve. Puoi farlo anche più avanti, dalla pagina Strumenti.'],
   ['Dispositivi', 'Ultimo passo: entra dagli altri dispositivi.'],
 ] as const
 
@@ -45,8 +45,7 @@ export function Setup({ step }: { step: number }) {
       <Problem>{settings.error || accounts.error}</Problem>
       {step === 1 && <TunnelPanel next="/configura?passo=2" />}
       {step === 2 && settings.data && <ModelPanel current={settings.data.model} reload={settings.reload} />}
-      {step === 3 && accounts.data?.providers.map((p) => <ProviderPanel key={p.id} provider={p} reload={accounts.reload} />)}
-      {step === 3 && accounts.data?.services.map((s) => <ServicePanel key={s.id} service={s} reload={accounts.reload} />)}
+      {step === 3 && accounts.data && <Catalogue data={accounts.data} reload={accounts.reload} open="" />}
       {last && (
         <>
           <Panel title="Telefono e altri computer">

@@ -1,3 +1,4 @@
+mod automations;
 pub mod basics;
 pub mod choice;
 mod figma;
@@ -7,6 +8,8 @@ pub mod instagram;
 mod mail;
 pub mod mcp;
 pub mod web;
+
+pub use automations::MANAGE;
 
 use crate::{app::App, services};
 use anyhow::{Context, Result, bail};
@@ -40,6 +43,17 @@ pub struct Tool {
 /// Actions that the owner can take from a result with one press: they can be undone with another.
 pub const REVERSIBLE: [&str; 1] = ["gmail_organize"];
 
+/// Tools that only touch RustDot's own data, so using them reveals nothing of the owner's.
+pub const OWN: [&str; 7] = [
+    "remember",
+    "forget",
+    "save_skill",
+    "create_automation",
+    "update_automation",
+    "delete_automation",
+    "run_automation",
+];
+
 /// (name, description, type, required). A type of "a|b" is a choice, "[]" a list of strings.
 type Param = (&'static str, &'static str, &'static str, bool);
 
@@ -68,7 +82,7 @@ fn tool(group: &str, kind: Kind, name: &str, label: &str, description: &str, par
 /// Tools usable right now: those of connected accounts only, because small models choose badly
 /// among many. The order is stable so that servers can reuse their prompt cache.
 pub fn available(app: &App) -> Result<Vec<Tool>> {
-    let mut tools = [web::tools(), basics::tools()].concat();
+    let mut tools = [web::tools(), basics::tools(), automations::tools()].concat();
     for (provider, provider_tools) in [("google", google::tools()), ("instagram", instagram::tools())] {
         let accounts = app.db.rows("SELECT label FROM accounts WHERE provider = ? ORDER BY id", [provider])?;
         if accounts.is_empty() {
@@ -102,6 +116,7 @@ pub async fn call(app: &App, name: &str, args: &Value) -> Result<String> {
         _ if ["gmail_", "calendar_", "youtube_"].iter().any(|p| name.starts_with(p)) => {
             google::call(app, name, args).await
         }
+        _ if name.ends_with("_automation") || name == "list_automations" => automations::call(app, name, args),
         _ => basics::call(app, name, args),
     }
 }
@@ -115,6 +130,7 @@ pub async fn preview(app: &App, name: &str, args: &Value) -> Option<String> {
         }
         "gokapi_share" | "gokapi_delete" => gokapi::preview(app, name, args).await,
         "figma_comment" => figma::preview(app, args).await.map(Some),
+        "update_automation" | "delete_automation" | "run_automation" => automations::preview(app, args).map(Some),
         "instagram_reply_comment" => instagram::preview(app, args).await.map(Some),
         _ => Ok(None),
     };

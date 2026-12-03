@@ -2,7 +2,7 @@
 //! the database, so an approval can arrive days and restarts later.
 use crate::{
     app::{App, Run, Shared},
-    history, llm, push,
+    history, llm, push, skills,
     tools::{self, Kind, Tool, choice},
 };
 use anyhow::{Context, Result, bail};
@@ -18,22 +18,30 @@ enum Outcome {
 }
 
 /// Starts a new conversation and returns its id.
-pub fn create(app: &Shared, title: &str, text: &str, attachments: &[String], automation: Option<i64>) -> Result<i64> {
+pub fn create(
+    app: &Shared,
+    title: &str,
+    text: &str,
+    attachments: &[String],
+    skill: &str,
+    automation: Option<i64>,
+) -> Result<i64> {
     let title: String = title.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(80).collect();
     let id = app.db.insert("INSERT INTO conversations (title, automation_id) VALUES (?, ?)", (title, automation))?;
-    send(app, id, text, attachments)?;
+    send(app, id, text, attachments, skill)?;
     Ok(id)
 }
 
 /// Adds a message from the owner and gets to work. Actions still waiting are dropped: the owner
-/// answered with something else.
-pub fn send(app: &Shared, id: i64, text: &str, attachments: &[String]) -> Result<()> {
+/// answered with something else. `skill` is the one chosen by the owner, if any.
+pub fn send(app: &Shared, id: i64, text: &str, attachments: &[String], skill: &str) -> Result<()> {
     claim(app, id, "status != 'running'")?;
     let saved =
         close_calls(app, id, "L'utente non ha approvato l'azione e ha scritto un nuovo messaggio.").and_then(|()| {
+            let skills = skills::choose(app, id, text, skill)?;
             app.db.exec(
-                "INSERT INTO messages (conversation_id, role, content, attachments) VALUES (?, 'user', ?, ?)",
-                (id, text, json!(attachments).to_string()),
+                "INSERT INTO messages (conversation_id, role, content, attachments, skills) VALUES (?, 'user', ?, ?, ?)",
+                (id, text, json!(attachments).to_string(), json!(skills).to_string()),
             )
         });
     if let Err(error) = saved {
@@ -406,7 +414,7 @@ fn needs_approval(app: &App, id: i64, tool: &Tool, tools: &[Tool], args: &Value)
     let done =
         app.db.rows("SELECT name, result FROM tool_calls WHERE conversation_id = ? AND status = 'done'", [id])?;
     let names = || done.iter().filter_map(|c| c["name"].as_str());
-    let own = |name: &str| ["remember", "forget", "create_automation", choice::ENABLE].contains(&name);
+    let own = |name: &str| tools::OWN.contains(&name) || name == choice::ENABLE;
     // the content of attached files is in the conversation too; only their names have a dash
     let files = "SELECT 1 FROM messages WHERE conversation_id = ? AND attachments LIKE '%-%'";
     let has_files = app.db.row(files, [id])?.is_some();

@@ -1,4 +1,4 @@
-import { CalendarClock, Inbox, Link2, type LucideIcon, Settings as Gear } from 'lucide-react'
+import { Blocks, CalendarClock, Inbox, type LucideIcon, Settings as Gear } from 'lucide-react'
 import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Access } from './Access'
@@ -17,10 +17,10 @@ import { Button, Problem } from './ui'
 const sections: Record<SectionId, { href: string; name: string; Icon: LucideIcon }> = {
   incarichi: { href: '/', name: 'Incarichi', Icon: Inbox },
   automazioni: { href: '/automazioni', name: 'Automazioni', Icon: CalendarClock },
-  account: { href: '/account', name: 'Account', Icon: Link2 },
+  account: { href: '/account', name: 'Strumenti', Icon: Blocks },
   impostazioni: { href: '/impostazioni', name: 'Impostazioni', Icon: Gear },
 }
-const settingsPages: Record<string, string> = { modello: 'Modello', assistente: 'Assistente', aspetto: 'Aspetto', disposizione: 'Disposizione', accesso: 'Accesso', notifiche: 'Notifiche', sistema: 'Sistema' }
+const settingsPages: Record<string, string> = { modello: 'Modello', assistente: 'Assistente', voce: 'Voce', aspetto: 'Aspetto', disposizione: 'Disposizione', accesso: 'Accesso', notifiche: 'Notifiche', sistema: 'Sistema' }
 
 function Shell() {
   const online = useConnection()
@@ -63,7 +63,7 @@ function Shell() {
 
   const page = () => {
     if (task) return <Task key={task} id={task} />
-    if (path === '/automazioni') return <Automations />
+    if (path === '/automazioni') return <Automations query={query} />
     if (path === '/account') return <Accounts query={query} />
     if (path.startsWith('/impostazioni')) return <Settings page={settingsPage} />
     if (setup) return <Setup step={Math.min(4, Math.max(1, Number(query.get('passo')) || 1))} />
@@ -72,7 +72,7 @@ function Shell() {
   }
 
   // a task on a phone, and the first configuration, take the whole screen with their own way back
-  const full = task || setup
+  const full = task || setup || (path === '/automazioni' && query.has('chat'))
   const top = prefs.nav === 'top'
   const icons = prefs.navIcons && !top
   const below = prefs.navPhone === 'bottom'
@@ -159,6 +159,14 @@ function App() {
   if (!state) return null
   return state.authenticated ? <Shell /> : <Access setup={state.setup_needed} code={query.get('code') ?? ''} />
 }
+
+addEventListener('pointermove', (e) => {
+  const tile = (e.target as Element).closest?.<HTMLElement>('.tile')
+  if (!tile) return
+  const box = tile.getBoundingClientRect()
+  tile.style.setProperty('--x', `${e.clientX - box.x}px`)
+  tile.style.setProperty('--y', `${e.clientY - box.y}px`)
+}, { passive: true })
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

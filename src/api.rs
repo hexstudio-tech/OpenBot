@@ -1,7 +1,8 @@
 use crate::{
     actions, agent,
     app::{App, Shared},
-    auth, chatgpt, oauth, push, scheduler, serve, services, settings, tools, tunnel,
+    auth, chatgpt, download, engine, hardware, library, oauth, push, scheduler, serve, services, settings, skills,
+    tools, tunnel, voice,
 };
 use axum::{
     Json, Router,
@@ -57,6 +58,8 @@ pub fn router(app: Shared) -> Router {
         .route("/api/automations", get(automations).post(new_automation))
         .route("/api/automations/{id}", put(edit_automation).delete(delete_automation))
         .route("/api/automations/{id}/run", post(run_automation))
+        .route("/api/skills", get(skills::read).put(skills::write))
+        .route("/api/skills/{name}", delete(skills::remove))
         .route("/api/accounts", get(accounts))
         .route("/api/accounts/{id}", delete(delete_account))
         .route("/api/providers/{provider}", put(save_provider))
@@ -71,7 +74,17 @@ pub fn router(app: Shared) -> Router {
         .route("/api/cloud/{id}", get(settings::cloud_models).put(settings::cloud_key).delete(settings::cloud_remove))
         .route("/api/chatgpt/login", post(chatgpt::login).put(chatgpt::paste))
         .route("/api/usage", get(settings::usage))
-        .route("/api/models/pull", get(settings::pull_state).post(settings::pull))
+        .route("/api/hardware", get(hardware::read).put(hardware::save))
+        .route("/api/download", get(download::state).delete(download::stop))
+        .route("/api/library", get(library::search).post(library::fetch))
+        .route("/api/library/versions", get(library::versions))
+        .route("/api/engine", get(engine::read))
+        .route("/api/engine/model", delete(engine::delete_model))
+        .route("/api/engine/{id}", post(engine::install).delete(engine::remove))
+        .route("/api/voice", get(voice::read).delete(voice::remove))
+        .route("/api/voice/{part}", put(voice::install))
+        .route("/api/voice/listen", post(voice::listen))
+        .route("/api/voice/speak", post(voice::speak))
         .route("/api/memories/{id}", delete(settings::delete_memory))
         .route("/api/push", get(push::key).put(push::subscribe).delete(push::unsubscribe))
         .route("/api/prefs", get(settings::prefs).put(settings::save_prefs))
@@ -132,12 +145,12 @@ async fn conversation(State(app): State<Shared>, Path(id): Path<i64>) -> ApiResu
     let calls = app.db.rows("SELECT * FROM tool_calls WHERE conversation_id = ? ORDER BY id", [id])?;
     let calls: Vec<_> = calls.into_iter().map(|c| with_json(c, &["args"])).collect();
     let messages = app.db.rows(
-        "SELECT id, role, content, attachments, created_at, direct, model, input, output, cached
+        "SELECT id, role, content, attachments, created_at, direct, model, input, output, cached, skills
          FROM messages WHERE conversation_id = ? ORDER BY id",
         [id],
     )?;
     let messages = messages.into_iter().map(|m| {
-        let mut m = with_json(m, &["attachments"]);
+        let mut m = with_json(m, &["attachments", "skills"]);
         m["calls"] = calls.iter().filter(|c| c["message_id"] == m["id"]).cloned().collect();
         m
     });
@@ -150,6 +163,9 @@ struct NewMessage {
     text: String,
     #[serde(default)]
     attachments: Vec<String>,
+    /// Name of a skill, when the owner chose one.
+    #[serde(default)]
+    skill: String,
 }
 
 impl NewMessage {
@@ -168,13 +184,13 @@ impl NewMessage {
 
 async fn new_conversation(State(app): State<Shared>, Json(body): Json<NewMessage>) -> ApiResult {
     body.check(&app)?;
-    let id = agent::create(&app, &body.text, &body.text, &body.attachments, None)?;
+    let id = agent::create(&app, &body.text, &body.text, &body.attachments, &body.skill, None)?;
     Ok(Json(json!({ "id": id })))
 }
 
 async fn new_message(State(app): State<Shared>, Path(id): Path<i64>, Json(body): Json<NewMessage>) -> ApiResult {
     body.check(&app)?;
-    agent::send(&app, id, &body.text, &body.attachments)?;
+    agent::send(&app, id, &body.text, &body.attachments, &body.skill)?;
     OK
 }
 
@@ -235,6 +251,9 @@ struct Automation {
     /// Read this first, without a model. Then instructions are optional.
     #[serde(default)]
     action: String,
+    /// Then it turns itself off.
+    #[serde(default)]
+    once: bool,
 }
 
 impl Automation {
@@ -252,8 +271,8 @@ impl Automation {
 async fn new_automation(State(app): State<Shared>, Json(a): Json<Automation>) -> ApiResult {
     let next = a.check(&app)?;
     app.db.exec(
-        "INSERT INTO automations (title, prompt, cron, enabled, next_run, action) VALUES (?, ?, ?, ?, ?, ?)",
-        (a.title, a.prompt.trim(), a.cron, a.enabled, next, a.action),
+        "INSERT INTO automations (title, prompt, cron, enabled, next_run, action, once) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (a.title, a.prompt.trim(), a.cron, a.enabled, next, a.action, a.once),
     )?;
     app.changed(None);
     OK
@@ -262,8 +281,8 @@ async fn new_automation(State(app): State<Shared>, Json(a): Json<Automation>) ->
 async fn edit_automation(State(app): State<Shared>, Path(id): Path<i64>, Json(a): Json<Automation>) -> ApiResult {
     let next = a.check(&app)?;
     app.db.exec(
-        "UPDATE automations SET title = ?, prompt = ?, cron = ?, enabled = ?, next_run = ?, action = ? WHERE id = ?",
-        (a.title, a.prompt.trim(), a.cron, a.enabled, next, a.action, id),
+        "UPDATE automations SET title = ?, prompt = ?, cron = ?, enabled = ?, next_run = ?, action = ?, once = ? WHERE id = ?",
+        (a.title, a.prompt.trim(), a.cron, a.enabled, next, a.action, a.once, id),
     )?;
     app.changed(None);
     OK

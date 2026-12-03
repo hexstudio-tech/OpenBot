@@ -29,6 +29,8 @@ export function Button({ look = 'plain', busy, className = '', children, ...prop
 /** A link that looks like a button. */
 export const buttonLink = (look: keyof typeof looks = 'plain') => `inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-center font-semibold transition-colors ${looks[look]}`
 
+export const out = (href: string, text: ReactNode) => <a href={href} target="_blank" rel="noreferrer" className={link}>{text}</a>
+
 export const link = 'text-carbon underline underline-offset-2'
 
 export const input = 'w-full min-h-11 rounded-md border border-muted/70 bg-paper px-3 py-2 text-base text-ink placeholder:text-muted'
@@ -144,6 +146,32 @@ export function Choice<T extends string>({ label, hint, value, options, onChange
       </div>
       {hint && <p id={`${id}-hint`} className="mt-1 text-sm text-muted">{hint}</p>}
     </fieldset>
+  )
+}
+
+/** A choice that needs a few words: the whole card is the control. */
+export function Tile({ name, checked, disabled, onChange, title, note, badge, children }: {
+  name: string
+  checked: boolean
+  disabled?: boolean
+  onChange: () => void
+  title: ReactNode
+  note?: ReactNode
+  badge?: ReactNode
+  children?: ReactNode
+}) {
+  return (
+    <label className="tile relative flex min-h-13 cursor-pointer gap-3 rounded-md border border-line p-3 has-checked:border-carbon has-checked:ring-1 has-checked:ring-carbon has-disabled:cursor-default has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-carbon">
+      <input type="radio" name={name} className="mt-0.5 size-5 shrink-0 accent-carbon outline-none" checked={checked} disabled={disabled} onChange={onChange} />
+      <span className="min-w-0 grow">
+        <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+          <span className="font-semibold wrap-anywhere">{title}</span>
+          {badge && <span className="text-sm text-muted">{badge}</span>}
+        </span>
+        {note && <span className="mt-0.5 block text-sm text-muted">{note}</span>}
+        {children}
+      </span>
+    </label>
   )
 }
 

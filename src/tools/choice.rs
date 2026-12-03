@@ -11,7 +11,7 @@ const FEW: usize = 6;
 pub const ENABLE: &str = "enable_tools";
 
 /// Beginnings of the words, Italian and English, that a request for each group contains. A dot marks whole words.
-const WORDS: [(&str, &str); 6] = [
+const WORDS: [(&str, &str); 7] = [
     (
         "Gmail",
         "mail email e-mail posta gmail inbox messagg rispond rispost invi manda scriv bozz mittent newsletter \
@@ -25,6 +25,7 @@ const WORDS: [(&str, &str); 6] = [
     ("YouTube", "youtube video canale iscritt comment visualizzazion channel subscriber"),
     ("Instagram", "instagram post. posts. foto photo didascali stori reel comment follower pubblic profil caption"),
     ("Gokapi", "file condivi link scaric gokapi allegat document share upload download"),
+    ("Gestione automazioni", "automazion pianific programmat promemori bot. ricordam avvisam automation reminder"),
     ("Figma", "figma design disegn grafic locandin mockup logo banner bozzett schermat interfacc icon ui. ux."),
 ];
 
@@ -44,7 +45,7 @@ fn matches(group: &str, tools: &[&Tool], words: &[String]) -> bool {
     })
 }
 
-fn split(text: &str) -> Vec<String> {
+pub fn split(text: &str) -> Vec<String> {
     text.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_string).collect()
 }
 
@@ -61,11 +62,17 @@ pub fn choose(app: &App, conversation: i64, all: &[Tool]) -> Result<Vec<Tool>> {
     }
     let before = active(app, conversation)?;
     let mut active = before.clone();
-    let last = "SELECT content, attachments FROM messages WHERE conversation_id = ? AND role = 'user' ORDER BY id DESC LIMIT 1";
+    let last = "SELECT content, attachments, skills FROM messages WHERE conversation_id = ? AND role = 'user' ORDER BY id DESC LIMIT 1";
     if let Some(message) = app.db.row(last, [conversation])? {
         let mut words = split(message["content"].as_str().unwrap_or(""));
         if message["attachments"].as_str().is_some_and(|a| a != "[]") {
             words.extend(["foto".into(), "file".into()]);
+        }
+        let chosen = crate::skills::names(&message);
+        for skill in crate::skills::all(app)?.iter().filter(|s| chosen.contains(&s.name)) {
+            let needed = crate::skills::list(&skill.groups).filter(|g| groups.contains(g)).map(str::to_string);
+            let needed: Vec<_> = needed.filter(|g| !active.contains(g)).collect();
+            active.extend(needed);
         }
         for group in &groups {
             let own: Vec<&Tool> = all.iter().filter(|t| t.group == *group).collect();

@@ -13,10 +13,10 @@ export type Call = {
 }
 export type Status = 'running' | 'waiting' | 'idle' | 'error'
 export type Item = { id: number; title: string; status: Status; error: string | null; automation_id: number | null; updated_at: number }
-export type Message = { id: number; role: 'user' | 'assistant'; content: string; attachments: string[]; calls: Call[]; created_at: number; direct: number; model: string | null; input: number | null; output: number | null; cached: number | null }
+export type Message = { id: number; role: 'user' | 'assistant'; content: string; attachments: string[]; skills: string[]; calls: Call[]; created_at: number; direct: number; model: string | null; input: number | null; output: number | null; cached: number | null }
 export type Conversation = Item & { messages: Message[]; live: string; note: string }
 export type Lists = { items: Item[]; pending: Call[]; ready: boolean }
-export type Automation = { id: number; title: string; prompt: string; cron: string; action: string; enabled: number; next_run: number | null; last_run: number | null }
+export type Automation = { id: number; title: string; prompt: string; cron: string; action: string; enabled: number; once: number; next_run: number | null; last_run: number | null }
 
 export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
   const raw = body instanceof Blob
@@ -41,7 +41,7 @@ export type Event =
   | { type: 'changed'; conversation: number | null }
   | { type: 'reload' }
   | { type: 'prefs' }
-  | { type: 'pull' }
+  | { type: 'download' }
   | { type: 'delta'; conversation: number; at: number; text: string }
 
 const listeners = new Set<(event: Event) => void>()
@@ -178,35 +178,3 @@ export function when(seconds: number) {
 }
 
 export const whenFull = (seconds: number) => full.format(new Date(seconds * 1000))
-
-export const DAYS = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato']
-
-/** The schedules the form can express. Anything else stays a cron text. */
-export type Schedule = { every: 'hour' | 'day' | 'workday' | 'week' | 'custom'; at: string; day: number; cron: string }
-
-export function parseCron(cron: string): Schedule {
-  const base: Schedule = { every: 'custom', at: '08:00', day: 1, cron }
-  if (cron === '0 * * * *') return { ...base, every: 'hour' }
-  const match = /^(\d{1,2}) (\d{1,2}) \* \* (\*|1-5|[0-6])$/.exec(cron)
-  if (!match) return base
-  const at = `${match[2].padStart(2, '0')}:${match[1].padStart(2, '0')}`
-  if (match[3] === '*') return { ...base, every: 'day', at }
-  if (match[3] === '1-5') return { ...base, every: 'workday', at }
-  return { ...base, every: 'week', at, day: Number(match[3]) }
-}
-
-export function toCron({ every, at, day, cron }: Schedule) {
-  if (every === 'custom') return cron.trim()
-  if (every === 'hour') return '0 * * * *'
-  const [hour, minute] = at.split(':').map(Number)
-  return `${minute} ${hour} * * ${every === 'day' ? '*' : every === 'workday' ? '1-5' : day}`
-}
-
-export function describeCron(cron: string) {
-  const { every, at, day } = parseCron(cron)
-  if (every === 'hour') return 'Ogni ora'
-  if (every === 'day') return `Ogni giorno alle ${at}`
-  if (every === 'workday') return `Dal lunedì al venerdì alle ${at}`
-  if (every === 'week') return `Ogni ${DAYS[day]} alle ${at}`
-  return `Pianificazione ${cron}`
-}

@@ -1,4 +1,4 @@
-use crate::{End, chatgpt, db::Db, llm::ModelConfig, oauth::Endpoints, tools, tunnel::Tunnel};
+use crate::{End, chatgpt, db::Db, download, engine, llm::ModelConfig, oauth::Endpoints, tools, tunnel::Tunnel};
 use anyhow::{Result, bail};
 use reqwest::Client;
 use serde_json::{Value, json};
@@ -41,8 +41,10 @@ pub struct App {
     pub tunnel: Tunnel,
     /// Keeps the computer awake until it is stopped.
     pub awake: Mutex<Option<AbortHandle>>,
-    /// The model being downloaded: name, percent, error.
-    pub pull: Mutex<Value>,
+    /// What is being downloaded.
+    pub job: download::Job,
+    /// The program that runs the model, when it is RustDot's own.
+    pub engine: tokio::sync::Mutex<Option<engine::Running>>,
     pub ending: watch::Sender<Option<End>>,
 }
 
@@ -75,7 +77,8 @@ impl App {
             addr: Default::default(),
             tunnel: Default::default(),
             awake: Default::default(),
-            pull: Default::default(),
+            job: Default::default(),
+            engine: Default::default(),
             ending: watch::channel(None).0,
         }))
     }

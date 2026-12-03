@@ -1,5 +1,5 @@
 use super::{Kind, Tool, text, tool};
-use crate::{app::App, scheduler};
+use crate::{app::App, skills};
 use anyhow::{Result, bail};
 use serde_json::Value;
 
@@ -22,15 +22,15 @@ pub fn tools() -> Vec<Tool> {
             &[("memory_id", "Numero del ricordo", "string", true)],
         ),
         tool(
-            "Automazioni",
+            "Memoria",
             Kind::Write,
-            "create_automation",
-            "Crea automazione",
-            "Programma un incarico che si ripete da solo.",
+            "save_skill",
+            "Salva abilità",
+            "Salva come abilità riutilizzabile il metodo per un tipo di lavoro, quando l'utente lo chiede.",
             &[
-                ("title", "Titolo breve", "string", true),
-                ("prompt", "Istruzioni complete per l'incarico", "string", true),
-                ("cron", "Cron a 5 campi, ora locale. Ogni giorno alle 8: 0 8 * * *", "string", true),
+                ("name", "Nome breve", "string", true),
+                ("words", "Parole che la richiamano, separate da virgole", "string", true),
+                ("text", "Passi numerati, validi per ogni caso futuro", "string", true),
             ],
         ),
     ]
@@ -50,15 +50,14 @@ pub fn call(app: &App, name: &str, args: &Value) -> Result<String> {
                 _ => Ok("Ricordo eliminato.".into()),
             }
         }
-        "create_automation" => {
-            let cron = text(args, "cron")?;
-            let next = scheduler::next_run(cron)?;
-            app.db.insert(
-                "INSERT INTO automations (title, prompt, cron, next_run) VALUES (?, ?, ?, ?)",
-                (text(args, "title")?, text(args, "prompt")?, cron, next),
-            )?;
-            app.changed(None);
-            Ok("Automazione creata.".into())
+        "save_skill" => {
+            let field = |name| text(args, name).map(str::to_string);
+            let (name, words, text) = (field("name")?, field("words")?, field("text")?);
+            if skills::all(app)?.iter().any(|s| s.name == name) {
+                bail!("esiste già un'abilità con questo nome: scegline un altro");
+            }
+            skills::save(app, &skills::Skill { name, words, groups: String::new(), text, enabled: true })?;
+            Ok("Abilità salvata: la userò da sola quando serve.".into())
         }
         _ => bail!("lo strumento «{name}» non esiste"),
     }

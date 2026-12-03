@@ -60,8 +60,8 @@ function Next() {
 export function Home({ lists }: { lists: Lists }) {
   const [text, setText] = useDraft('bozza')
   const prefs = usePrefs()
-  const start = async (text: string, attachments: string[]) => {
-    const { id } = await api<{ id: number }>('POST', '/api/conversations', { text, attachments })
+  const start = async (text: string, attachments: string[], skill: string) => {
+    const { id } = await api<{ id: number }>('POST', '/api/conversations', { text, attachments, skill })
     location.hash = `/incarichi/${id}`
   }
   const first = lists.items.length === 0

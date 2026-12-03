@@ -1,4 +1,4 @@
-import { Ban, Check, ChevronLeft, ChevronRight, CircleAlert, FileText, Trash2 } from 'lucide-react'
+import { Ban, BookOpenCheck, CalendarCheck, Check, ChevronLeft, ChevronRight, CircleAlert, FileText, Trash2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Result } from './Actions'
 import { Composer, fileName, isPhoto } from './Composer'
@@ -8,6 +8,7 @@ import { api, type Call, type Conversation, type Message, number, useAction, use
 import { PlanNote } from './Model'
 import { fieldName, rank, show, Slip } from './Slip'
 import { Button, buttonLink, Problem, Prose } from './ui'
+import { Listen, useReadAloud, useVoice } from './Voice'
 
 function Step({ call }: { call: Call }) {
   const { status, args } = call
@@ -66,7 +67,21 @@ function doing({ messages, live, note }: Conversation) {
   return live ? 'Scrive la risposta…' : 'Il modello ragiona…'
 }
 
-export function Task({ id }: { id: number }) {
+/** A job that is now on the calendar, with the way to find it again. */
+function Scheduled({ call }: { call: Call }) {
+  return (
+    <div className="rise flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-done bg-paper p-4">
+      <CalendarCheck className="size-6 shrink-0 text-done" aria-hidden />
+      <div className="min-w-0 grow basis-52">
+        <p className="font-bold wrap-anywhere">{call.args.title ? String(call.args.title) : call.label}</p>
+        <p className="text-sm text-muted">{call.result}</p>
+      </div>
+      <a href="#/automazioni" className={buttonLink()}>Vedi le automazioni</a>
+    </div>
+  )
+}
+
+export function Task({ id, back = '/' }: { id: number; back?: string }) {
   const { data, setData, error, reload } = useData<Conversation>(
     `/api/conversations/${id}`,
     (e) => e.type === 'reload' || (e.type === 'changed' && e.conversation === id),
@@ -104,11 +119,14 @@ export function Task({ id }: { id: number }) {
     else end.current?.scrollIntoView({ block: 'end' })
   }, [data])
 
+  const { data: voice } = useVoice()
+  useReadAloud(data?.status === 'running', data?.messages.at(-1))
+
   if (!data) return <div className="p-6">{error ? <Problem>{error}</Problem> : <p className="text-muted">Carico l’incarico…</p>}</div>
 
-  const send = (text: string, attachments: string[] = []) => {
+  const send = (text: string, attachments: string[] = [], skill = '') => {
     follow.current = true
-    return api('POST', `/api/conversations/${id}/messages`, { text, attachments })
+    return api('POST', `/api/conversations/${id}/messages`, { text, attachments, skill })
   }
   // where to see a plan that has run out
   const usage = /https:\/\/chatgpt\.com\/settings\/usage/.exec(data.error ?? '')?.[0]
@@ -116,14 +134,14 @@ export function Task({ id }: { id: number }) {
     if (!confirm(`Eliminare «${data.title}»? La conversazione e gli allegati non si possono recuperare.`)) return
     void action.run(async () => {
       await api('DELETE', `/api/conversations/${id}`)
-      location.hash = '/'
+      location.hash = back
     })
   }
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col px-4">
       <header className="sticky top-(--bar) z-10 -mx-4 flex items-center gap-1 border-b border-line bg-desk px-2 py-2 md:px-4 md:py-3">
-        <a href="#/" aria-label="Torna agli incarichi" className="grid size-11 shrink-0 place-items-center rounded-md text-muted hover:bg-ink/6 hover:text-ink md:hidden">
+        <a href={`#${back}`} aria-label={back === '/' ? 'Torna agli incarichi' : 'Torna alle automazioni'} className={`grid size-11 shrink-0 place-items-center rounded-md text-muted hover:bg-ink/6 hover:text-ink ${back === '/' ? 'md:hidden' : ''}`}>
           <ChevronLeft className="size-6" aria-hidden />
         </a>
         <div className="min-w-0 grow">
@@ -138,17 +156,19 @@ export function Task({ id }: { id: number }) {
       <div className="grow space-y-5 pt-5 pb-6">
         {data.messages.map((m) =>
           m.role === 'user' ? (
-            <div key={m.id} className="ml-auto w-fit max-w-[85%] rounded-lg bg-carbon px-4 py-2.5 text-on-carbon">
+            <div key={m.id} className="rise ml-auto w-fit max-w-[85%] rounded-lg bg-carbon px-4 py-2.5 text-on-carbon">
               <p className="whitespace-pre-wrap wrap-anywhere">{m.content}</p>
               {m.attachments.map((name, i) => isPhoto(name) ? (
                 <img key={name} src={`/media/${name}`} alt={`Foto allegata ${i + 1}`} className="mt-2 h-56 max-w-full rounded-md object-contain" />
               ) : (
                 <p key={name} className="mt-2 flex items-center gap-2 wrap-anywhere"><FileText className="size-5 shrink-0" aria-hidden />{fileName(name)}</p>
               ))}
+              {m.skills.map((name) => <p key={name} className="mt-2 flex items-center gap-1.5 border-t border-on-carbon/30 pt-1.5 text-sm"><BookOpenCheck className="size-4 shrink-0" aria-hidden /><span className="sr-only">Abilità usata:</span>{name}</p>)}
             </div>
           ) : (
             <div key={m.id} className="space-y-3">
               {m.content && <Prose>{m.content}</Prose>}
+              {m.content && m.calls.length === 0 && voice?.speak && <Listen id={String(m.id)} text={m.content} />}
               {m.calls.map((call) => (
                 m.direct ? <Result key={call.id} call={call} idle={data.status !== 'running'} ask={send} write={(text) => {
                   setText(text)
@@ -156,6 +176,7 @@ export function Task({ id }: { id: number }) {
                 }} />
                 : call.status === 'pending' ? <Slip key={call.id} call={call} />
                 : call.name === 'figma_design' && call.status === 'done' ? <Design key={call.id} title={String(call.args.title)} design={call.args.design} />
+                : ['create_automation', 'update_automation'].includes(call.name) && call.status === 'done' ? <Scheduled key={call.id} call={call} />
                 : <Step key={call.id} call={call} />
               ))}
             </div>
@@ -165,7 +186,7 @@ export function Task({ id }: { id: number }) {
         {data.status === 'running' && (
           <div className="flex items-center gap-2 text-muted">
             <span className="working size-2.5 rounded-full bg-carbon" aria-hidden />
-            {doing(data)} <Elapsed since={data.updated_at} />
+            <span className="shine">{doing(data)}</span> <Elapsed since={data.updated_at} />
           </div>
         )}
         {data.status === 'error' && (

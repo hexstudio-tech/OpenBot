@@ -192,7 +192,7 @@ export function Layout() {
             )}
           </>
         )}
-        <Order label="Voci" list={prefs.sections} fixed="impostazioni" names={{ incarichi: 'Incarichi', automazioni: 'Automazioni', account: 'Account', impostazioni: 'Impostazioni' }} onChange={(sections) => setPrefs({ sections })} />
+        <Order label="Voci" list={prefs.sections} fixed="impostazioni" names={{ incarichi: 'Incarichi', automazioni: 'Automazioni', account: 'Strumenti', impostazioni: 'Impostazioni' }} onChange={(sections) => setPrefs({ sections })} />
       </Panel>
       <Panel title="Pagina iniziale">
         <p className="text-muted">Le richieste da approvare restano sempre per prime.</p>
