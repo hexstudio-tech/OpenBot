@@ -111,7 +111,7 @@ pub async fn setup(
         record_failure(&app, &headers);
         return Err(ApiError(
             StatusCode::FORBIDDEN,
-            "Il codice non corrisponde a quello mostrato nel terminale".into(),
+            "Il codice non è quello di questo RustDot: riaprilo dal menù delle app del computer, la pagina avrà già quello giusto".into(),
         ));
     }
     let url = crate::api::clean_url(&body.public_url)?;

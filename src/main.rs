@@ -190,7 +190,8 @@ async fn listen(app: &app::App, interactive: bool) -> Result<Option<TcpListener>
                 break; // some other program
             }
             if interactive {
-                system::open_browser(&url).await;
+                // with the code, or whoever closed the first page could not choose the password any more
+                system::open_browser(&welcome(app, &url)?).await;
                 return Ok(None);
             }
             tokio::time::sleep(Duration::from_millis(500)).await;

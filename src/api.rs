@@ -89,6 +89,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/login", post(auth::login))
         .route("/oauth/{provider}/callback", get(oauth_callback))
         .route("/auth/callback", get(chatgpt::callback))
+        .route("/auth/done", get(chatgpt::done))
         .route("/media/{name}", get(serve::media))
         .route("/figma/{key}", get(services::designs))
         .merge(private)

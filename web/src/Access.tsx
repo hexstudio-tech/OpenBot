@@ -23,7 +23,7 @@ export function Access({ setup, code: initial }: { setup: boolean; code: string 
       <form className="mt-6 space-y-4" onSubmit={(e) => { e.preventDefault(); void submit() }}>
         {/* the page opened by RustDot itself already has the code */}
         {setup && !initial && (
-          <Field label="Codice di configurazione" hint="È nell’indirizzo che RustDot apre da solo sul computer, e nel terminale se l’hai avviato da lì.">
+          <Field label="Codice di configurazione" hint="Serve una volta sola e prova che sei davanti al computer di RustDot, così nessun altro può scegliere la password al posto tuo. Per non doverlo scrivere apri RustDot dal menù delle app di quel computer: la pagina lo ha già.">
             {(p) => <input {...p} required autoComplete="off" spellCheck={false} className={`${input} font-mono`} value={code} onChange={(e) => setCode(e.target.value.trim())} />}
           </Field>
         )}

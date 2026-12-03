@@ -180,7 +180,7 @@ async fn openai(
             let (n, e) = (&der[9..265], &der[der.len() - 3..]);
             json!({ "keys": [{ "kty": "RSA", "kid": "k", "n": B64.encode(n), "e": B64.encode(e) }] })
         }
-        "/api/accounts/oauth/token" if body.contains("refresh_token=r2") => {
+        "/api/accounts/oauth/token" if body.contains("refresh_token=r2") || body.contains("code=rifiuta") => {
             return (StatusCode::BAD_REQUEST, Json(json!({ "error": "invalid_grant", "error_description": "finito" })))
                 .into_response();
         }
@@ -233,8 +233,15 @@ async fn a_chatgpt_plan_is_connected_used_and_renewed() {
     let back = |state: &str, nonce: &str| format!("/auth/callback?code={nonce}&state={state}&client_id=oaiapp_1");
     let page = async |path: String| reqwest::get(format!("{}{path}", b.url)).await.unwrap().text().await.unwrap();
     assert!(page(back("inventato", &first["nonce"])).await.contains("non riuscito"));
+    // refused: the next attempt uses the name just received, and if that does not help a new one
+    assert!(page(back(&first["state"], "rifiuta")).await.contains("finestra anonima"));
+    let again = start().await;
+    assert_eq!((&*again["client_id"], again.get("agent_name_hint")), ("oaiapp_1", None));
+    assert!(page(back(&again["state"], "rifiuta")).await.contains("non riuscito"));
     // signed by OpenAI, but for another attempt
-    assert!(page(back(&first["state"], "altro")).await.contains("non è valida"));
+    let wrong = start().await;
+    assert_eq!(&*wrong["client_id"], "dynamic_agent_client");
+    assert!(page(back(&wrong["state"], "altro")).await.contains("non è valida"));
     let second = start().await;
     assert!(page(back(&second["state"], &second["nonce"])).await.contains("è collegato"));
     assert!(page(back(&second["state"], &second["nonce"])).await.contains("scaduta"), "vale una volta sola");

@@ -29,6 +29,8 @@ pub struct App {
     pub runs: Mutex<HashMap<i64, Run>>,
     pub oauth_states: Mutex<HashMap<String, (String, Instant)>>,
     pub chatgpt_login: Mutex<Option<chatgpt::Attempt>>,
+    /// Why the last attempt failed, empty if it did not.
+    pub chatgpt_outcome: Mutex<String>,
     pub refreshing: tokio::sync::Mutex<()>,
     /// Failed logins per address, and when the count restarts.
     pub failures: Mutex<HashMap<String, (u32, Instant)>>,
@@ -66,6 +68,7 @@ impl App {
             runs: Default::default(),
             oauth_states: Default::default(),
             chatgpt_login: Default::default(),
+            chatgpt_outcome: Default::default(),
             refreshing: Default::default(),
             failures: Default::default(),
             push_tokens: Default::default(),
